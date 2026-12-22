@@ -332,7 +332,7 @@ function CollegeManagement() {
                     <label>Subdomain *</label>
                     <div className="subdomain-input">
                       <input value={form.subdomain} onChange={e => updateField('subdomain', e.target.value.toLowerCase().replace(/\s+/g, '-'))} required pattern="[a-z0-9][a-z0-9-]{1,48}[a-z0-9]" placeholder="example-college" />
-                      <span>.medrecord.com.ng</span>
+                      <span>SUBDOMAIN</span>
                     </div>
                     <small>This is the institution’s unique MedRecord address label.</small>
                   </div>
