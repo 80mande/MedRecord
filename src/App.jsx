@@ -24,6 +24,26 @@ function Login({ onLogin }) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+
+  async function handleForgotPassword(e) {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+    setResetSent(false);
+
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: window.location.origin
+    });
+
+    if (error) {
+      setError(error.message);
+    } else {
+      setResetSent(true);
+    }
+    setLoading(false);
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -78,42 +98,171 @@ function Login({ onLogin }) {
             <p>Sign in to manage the MedRecord platform.</p>
           </div>
 
-          <form className="login-form" onSubmit={handleSubmit}>
-            <label>Email address</label>
-            <div className="input-wrap">
-              <Mail size={17} />
-              <input
-                type="email"
-                placeholder="admin@example.com"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                required
-                autoComplete="username"
-              />
-            </div>
+          {forgotMode ? (
+            <form className="login-form" onSubmit={handleForgotPassword}>
+              <label>Email address</label>
+              <div className="input-wrap">
+                <Mail size={17} />
+                <input
+                  type="email"
+                  placeholder="Enter your registered email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  required
+                  autoComplete="email"
+                />
+              </div>
 
-            <label>Password</label>
-            <div className="input-wrap">
-              <LockKeyhole size={17} />
-              <input
-                type="password"
-                placeholder="Enter your password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                required
-                autoComplete="current-password"
-              />
-            </div>
+              {error && <div className="error-message">{error}</div>}
+              {resetSent && (
+                <div className="success-message auth-success">
+                  If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder.
+                </div>
+              )}
 
-            {error && <div className="error-message">{error}</div>}
+              <button className="sign-in-button" type="submit" disabled={loading}>
+                {loading ? 'Sending reset link...' : 'Send password reset link'}
+                {!loading && <ArrowRight size={17} />}
+              </button>
+              <button type="button" className="forgot-link back-to-login" onClick={() => {
+                setForgotMode(false);
+                setError('');
+                setResetSent(false);
+              }}>
+                Back to sign in
+              </button>
+            </form>
+          ) : (
+            <form className="login-form" onSubmit={handleSubmit}>
+              <label>Email address</label>
+              <div className="input-wrap">
+                <Mail size={17} />
+                <input
+                  type="email"
+                  placeholder="admin@example.com"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  required
+                  autoComplete="username"
+                />
+              </div>
 
-            <button className="sign-in-button" type="submit" disabled={loading}>
-              {loading ? 'Signing in...' : 'Sign in securely'}
-              {!loading && <ArrowRight size={17} />}
-            </button>
-          </form>
+              <label>Password</label>
+              <div className="input-wrap">
+                <LockKeyhole size={17} />
+                <input
+                  type="password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                />
+              </div>
+
+              <div className="forgot-row">
+                <button type="button" className="forgot-link" onClick={() => {
+                  setForgotMode(true);
+                  setError('');
+                  setResetSent(false);
+                }}>
+                  Forgot password?
+                </button>
+              </div>
+
+              {error && <div className="error-message">{error}</div>}
+
+              <button className="sign-in-button" type="submit" disabled={loading}>
+                {loading ? 'Signing in...' : 'Sign in securely'}
+                {!loading && <ArrowRight size={17} />}
+              </button>
+            </form>
+          )}
 
           <div className="secure-note"><ShieldCheck size={14} /> Protected platform administrator access</div>
+        </div>
+        <div className="side-footer"><span>© {new Date().getFullYear()} MedRecord</span><span>Secure access</span></div>
+      </section>
+    </div>
+  );
+}
+
+function ResetPassword({ onBackToLogin }) {
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [complete, setComplete] = useState(false);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+
+    if (password.length < 8) {
+      setError('Your password must contain at least 8 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('The passwords do not match.');
+      return;
+    }
+
+    setLoading(true);
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      setError(error.message);
+    } else {
+      setComplete(true);
+    }
+    setLoading(false);
+  }
+
+  return (
+    <div className="login-page">
+      <section className="login-story">
+        <Brand />
+        <div className="decor decor-one" />
+        <div className="decor decor-two" />
+        <div className="story-content">
+          <div className="eyebrow"><span className="eyebrow-dot" /> SECURE ACCOUNT RECOVERY</div>
+          <h1>A fresh start.<br /><span>Your account.</span></h1>
+          <p className="story-copy">Choose a new password to regain secure access to your MedRecord platform account.</p>
+        </div>
+        <div className="story-footer">SECURE <span>•</span> CONNECTED <span>•</span> INSTITUTION-READY</div>
+      </section>
+      <section className="login-side">
+        <div className="mobile-brand"><Brand /></div>
+        <div className="login-card-wrap">
+          <div className="login-heading">
+            <div className="login-icon"><LockKeyhole size={23} /></div>
+            <div className="eyebrow light">ACCOUNT RECOVERY</div>
+            <h2>{complete ? 'Password updated' : 'Set a new password'}</h2>
+            <p>{complete ? 'Your MedRecord password has been changed successfully.' : 'Enter and confirm your new password below.'}</p>
+          </div>
+          {complete ? (
+            <button className="sign-in-button" type="button" onClick={onBackToLogin}>
+              Return to sign in <ArrowRight size={17} />
+            </button>
+          ) : (
+            <form className="login-form" onSubmit={handleSubmit}>
+              <label>New password</label>
+              <div className="input-wrap">
+                <LockKeyhole size={17} />
+                <input type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" />
+              </div>
+              <label>Confirm new password</label>
+              <div className="input-wrap">
+                <LockKeyhole size={17} />
+                <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={8} autoComplete="new-password" placeholder="Enter the password again" />
+              </div>
+              {error && <div className="error-message">{error}</div>}
+              <button className="sign-in-button" type="submit" disabled={loading}>
+                {loading ? 'Updating password...' : 'Update password'}
+                {!loading && <ArrowRight size={17} />}
+              </button>
+            </form>
+          )}
+          <div className="secure-note"><ShieldCheck size={14} /> Protected password recovery</div>
         </div>
         <div className="side-footer"><span>© {new Date().getFullYear()} MedRecord</span><span>Secure access</span></div>
       </section>
@@ -550,6 +699,7 @@ export default function App() {
   const [checking, setChecking] = useState(true);
   const [adminState, setAdminState] = useState('checking');
   const [adminError, setAdminError] = useState('');
+  const [recoveryMode, setRecoveryMode] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -588,7 +738,13 @@ export default function App() {
       verifyAdmin(data.session);
     });
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, newSession) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setSession(newSession);
+        setRecoveryMode(true);
+        setChecking(false);
+        return;
+      }
       verifyAdmin(newSession);
     });
 
@@ -608,6 +764,16 @@ export default function App() {
 
     setSession(null);
     setAdminState('signed_out');
+  }
+
+  if (recoveryMode) {
+    return <ResetPassword onBackToLogin={async () => {
+      await supabase.auth.signOut();
+      setRecoveryMode(false);
+      setSession(null);
+      setAdminState('signed_out');
+      setChecking(false);
+    }} />;
   }
 
   if (checking || adminState === 'checking') {

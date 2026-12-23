@@ -98,3 +98,34 @@ button:disabled{cursor:not-allowed;opacity:.6}
   .sidebar-bottom .admin-avatar,.sidebar-bottom .admin-info{display:none}
   .sidebar-bottom>.secondary-button{flex-basis:auto;width:auto!important;height:34px;min-height:34px;margin:0!important;padding:0 10px;font-size:10px;box-shadow:0 3px 12px #102a5610}
 }
+
+
+/* Password recovery */
+.forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -5px;
+  margin-bottom: 2px;
+}
+.forgot-link {
+  border: 0;
+  background: transparent;
+  color: #2457bd;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 3px 0;
+  cursor: pointer;
+}
+.forgot-link:hover {
+  color: #153d91;
+  text-decoration: underline;
+}
+.back-to-login {
+  align-self: center;
+  margin-top: 5px;
+}
+.auth-success {
+  line-height: 1.55;
+  font-size: 13px;
+}
