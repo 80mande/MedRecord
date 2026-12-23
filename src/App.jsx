@@ -1,635 +1,166 @@
-
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react'
 import {
   Activity, ArrowRight, BookOpen, Building2, CheckCircle2,
-  GraduationCap, LayoutDashboard, LockKeyhole, LogOut, Mail,
-  ShieldCheck, Users, WalletCards, Plus, Search, RefreshCw,
-  Pencil, X, Save, Power, MapPin, Phone, Globe, AlertCircle
-} from 'lucide-react';
-import { supabase } from './lib/supabase';
+  GraduationCap, LayoutDashboard, LockKeyhole, LogOut,
+  Mail, ShieldCheck, Users, WalletCards
+} from 'lucide-react'
+import { supabase } from './lib/supabase'
 
-function Brand() {
+function Brand({ compact = false }) {
   return (
     <div className="brand-lockup">
-      <div className="brand-mark"><GraduationCap size={23} /></div>
-      <div>
-        <div className="brand-name">MedRecord</div>
-        <div className="brand-tagline">INSTITUTION MANAGEMENT PLATFORM</div>
-      </div>
+      <div className="brand-mark"><GraduationCap size={25} strokeWidth={2.2} /></div>
+      {!compact && <div><div className="brand-name">MedRecord</div><div className="brand-tagline">COLLEGE MANAGEMENT</div></div>}
     </div>
-  );
+  )
 }
 
 function Login({ onLogin }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password
-    });
-
-    if (error) {
-      setError(error.message);
-      setLoading(false);
-      return;
+  async function submit(event) {
+    event.preventDefault()
+    setError('')
+    if (!supabase) {
+      setError('Supabase is not configured. Add the project URL and publishable key to the environment variables.')
+      return
     }
-
-    onLogin(data.session);
-    setLoading(false);
+    setBusy(true)
+    const { data, error: authError } = await supabase.auth.signInWithPassword({
+      email: email.trim(), password,
+    })
+    setBusy(false)
+    if (authError) {
+      setError(authError.message)
+      return
+    }
+    onLogin(data.session)
   }
 
   return (
-    <div className="login-page">
+    <main className="login-page">
       <section className="login-story">
-        <Brand />
-        <div className="decor decor-one" />
-        <div className="decor decor-two" />
+        <div className="story-top"><Brand /></div>
         <div className="story-content">
-          <div className="eyebrow"><span className="eyebrow-dot" /> THE DIGITAL FOUNDATION FOR HIGHER EDUCATION</div>
-          <h1>One platform.<br />Better <span>institutions.</span></h1>
-          <p className="story-copy">
-            A unified management platform for colleges and higher institutions.
-            Manage admissions, students, academics and institutional finance
-            from one secure workspace.
-          </p>
+          <div className="eyebrow"><span className="eyebrow-dot" /> THE SMARTER WAY TO MANAGE INSTITUTIONS</div>
+          <h1>One platform.<br /><span>Every part</span> of<br />your college.</h1>
+          <p className="story-copy">Bring admissions, student records, academics and finance together in one secure workspace built for modern institutions.</p>
           <div className="feature-list">
-            <div><Building2 size={17} /> Centralised college administration</div>
-            <div><GraduationCap size={17} /> Connected academic management</div>
-            <div><ShieldCheck size={17} /> Secure institutional records</div>
+            <div><span><Users size={17} /></span> Student and staff administration</div>
+            <div><span><BookOpen size={17} /></span> Academic records and results</div>
+            <div><span><WalletCards size={17} /></span> Fees and payment management</div>
           </div>
         </div>
-        <div className="story-footer">SECURE <span>•</span> CONNECTED <span>•</span> INSTITUTION-READY</div>
+        <div className="story-footer">SECURE INSTITUTIONAL MANAGEMENT <span>•</span> BUILT FOR AFRICA</div>
+        <div className="decor decor-one" /><div className="decor decor-two" />
       </section>
 
       <section className="login-side">
         <div className="mobile-brand"><Brand /></div>
         <div className="login-card-wrap">
           <div className="login-heading">
-            <div className="login-icon"><LockKeyhole size={23} /></div>
-            <div className="eyebrow light">PLATFORM ADMINISTRATION</div>
+            <div className="login-icon"><LockKeyhole size={22} /></div>
+            <div className="eyebrow light">ADMINISTRATOR ACCESS</div>
             <h2>Welcome back</h2>
-            <p>Sign in to manage the MedRecord platform.</p>
+            <p>Sign in to continue to your MedRecord workspace.</p>
           </div>
-
-          <form className="login-form" onSubmit={handleSubmit}>
-            <label>Email address</label>
-            <div className="input-wrap">
-              <Mail size={17} />
-              <input
-                type="email"
-                placeholder="admin@example.com"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                required
-                autoComplete="username"
-              />
-            </div>
-
-            <label>Password</label>
-            <div className="input-wrap">
-              <LockKeyhole size={17} />
-              <input
-                type="password"
-                placeholder="Enter your password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                required
-                autoComplete="current-password"
-              />
-            </div>
-
-            {error && <div className="error-message">{error}</div>}
-
-            <button className="sign-in-button" type="submit" disabled={loading}>
-              {loading ? 'Signing in...' : 'Sign in securely'}
-              {!loading && <ArrowRight size={17} />}
-            </button>
+          <form className="login-form" onSubmit={submit}>
+            <label htmlFor="email">Email address</label>
+            <div className="input-wrap"><Mail size={18} /><input id="email" type="email" autoComplete="username" placeholder="you@institution.edu.ng" value={email} onChange={e => setEmail(e.target.value)} required /></div>
+            <div className="password-label"><label htmlFor="password">Password</label></div>
+            <div className="input-wrap"><LockKeyhole size={18} /><input id="password" type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} required /></div>
+            {error && <div className="error-message" role="alert">{error}</div>}
+            <button className="sign-in-button" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={18} /></button>
           </form>
-
-          <div className="secure-note"><ShieldCheck size={14} /> Protected platform administrator access</div>
+          <div className="secure-note"><ShieldCheck size={16} /> Your connection is protected by Supabase authentication.</div>
         </div>
-        <div className="side-footer"><span>© {new Date().getFullYear()} MedRecord</span><span>Secure access</span></div>
+        <div className="side-footer"><span>© {new Date().getFullYear()} MedRecord</span><span>Secure college administration</span></div>
       </section>
-    </div>
-  );
-}
-
-const emptyCollege = {
-  name: '',
-  legal_name: '',
-  slug: '',
-  subdomain: '',
-  email: '',
-  phone: '',
-  address: '',
-  rc_number: ''
-};
-
-function CollegeManagement() {
-  const [colleges, setColleges] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [search, setSearch] = useState('');
-  const [showForm, setShowForm] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(emptyCollege);
-
-  async function loadColleges() {
-    setLoading(true);
-    setError('');
-
-    const { data, error } = await supabase.rpc('medrecord_platform_list_colleges');
-
-    if (error) {
-      setError(error.message);
-      setColleges([]);
-    } else {
-      setColleges(data || []);
-    }
-
-    setLoading(false);
-  }
-
-  useEffect(() => {
-    loadColleges();
-  }, []);
-
-  function updateField(field, value) {
-    setForm(current => ({ ...current, [field]: value }));
-  }
-
-  function openCreateForm() {
-    setEditing(null);
-    setForm(emptyCollege);
-    setError('');
-    setNotice('');
-    setShowForm(true);
-  }
-
-  function openEditForm(college) {
-    setEditing(college);
-    setForm({
-      name: college.name || '',
-      legal_name: college.legal_name || '',
-      slug: college.slug || '',
-      subdomain: college.subdomain || '',
-      email: college.email || '',
-      phone: college.phone || '',
-      address: college.address || '',
-      rc_number: college.rc_number || ''
-    });
-    setError('');
-    setNotice('');
-    setShowForm(true);
-  }
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setSaving(true);
-    setError('');
-    setNotice('');
-
-    let result;
-
-    if (editing) {
-      result = await supabase.rpc('medrecord_platform_update_college', {
-        p_college_id: editing.id,
-        p_name: form.name.trim(),
-        p_legal_name: form.legal_name.trim() || null,
-        p_email: form.email.trim() || null,
-        p_phone: form.phone.trim() || null,
-        p_address: form.address.trim() || null,
-        p_rc_number: form.rc_number.trim() || null
-      });
-    } else {
-      result = await supabase.rpc('medrecord_platform_create_college', {
-        p_name: form.name.trim(),
-        p_legal_name: form.legal_name.trim() || null,
-        p_slug: form.slug.trim().toLowerCase(),
-        p_subdomain: form.subdomain.trim().toLowerCase(),
-        p_email: form.email.trim() || null,
-        p_phone: form.phone.trim() || null,
-        p_address: form.address.trim() || null,
-        p_rc_number: form.rc_number.trim() || null
-      });
-    }
-
-    if (result.error) {
-      setError(result.error.message);
-      setSaving(false);
-      return;
-    }
-
-    setShowForm(false);
-    setNotice(editing ? 'College details updated successfully.' : 'College registered successfully.');
-    setForm(emptyCollege);
-    setEditing(null);
-    await loadColleges();
-    setSaving(false);
-  }
-
-  async function toggleCollege(college) {
-    const nextStatus = !college.is_active;
-    const confirmed = window.confirm(
-      nextStatus
-        ? `Activate ${college.name}?`
-        : `Suspend ${college.name}?`
-    );
-
-    if (!confirmed) return;
-
-    setError('');
-    setNotice('');
-
-    const { error } = await supabase.rpc('medrecord_platform_set_college_status', {
-      p_college_id: college.id,
-      p_is_active: nextStatus
-    });
-
-    if (error) {
-      setError(error.message);
-      return;
-    }
-
-    setNotice(`${college.name} has been ${nextStatus ? 'activated' : 'suspended'}.`);
-    await loadColleges();
-  }
-
-  const filteredColleges = colleges.filter(college => {
-    const term = search.toLowerCase().trim();
-    if (!term) return true;
-    return [
-      college.name, college.legal_name, college.slug,
-      college.subdomain, college.email, college.phone
-    ].some(value => (value || '').toLowerCase().includes(term));
-  });
-
-  return (
-    <div className="college-management">
-      <div className="college-toolbar">
-        <div className="college-search">
-          <Search size={17} />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search colleges by name, subdomain or email..."
-          />
-        </div>
-        <div className="college-toolbar-actions">
-          <button className="secondary-button" onClick={loadColleges} disabled={loading}>
-            <RefreshCw size={15} /> Refresh
-          </button>
-          <button className="primary-button" onClick={openCreateForm}>
-            <Plus size={16} /> Register college
-          </button>
-        </div>
-      </div>
-
-      {notice && <div className="success-message"><CheckCircle2 size={16} />{notice}</div>}
-      {error && <div className="error-message college-alert"><AlertCircle size={16} />{error}</div>}
-
-      {showForm && (
-        <div className="college-form-panel">
-          <div className="form-panel-heading">
-            <div>
-              <h3>{editing ? 'Edit college details' : 'Register a new college'}</h3>
-              <p>{editing ? 'Update the institution’s basic information.' : 'Create the institution’s MedRecord account.'}</p>
-            </div>
-            <button className="icon-button" onClick={() => setShowForm(false)} aria-label="Close form">
-              <X size={19} />
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmit}>
-            <div className="college-form-grid">
-              <div className="field-group">
-                <label>College name *</label>
-                <input value={form.name} onChange={e => updateField('name', e.target.value)} required placeholder="e.g. Example College of Health Technology" />
-              </div>
-              <div className="field-group">
-                <label>Legal name</label>
-                <input value={form.legal_name} onChange={e => updateField('legal_name', e.target.value)} placeholder="Registered legal name" />
-              </div>
-
-              {!editing && (
-                <>
-                  <div className="field-group">
-                    <label>College slug *</label>
-                    <input value={form.slug} onChange={e => updateField('slug', e.target.value.toLowerCase().replace(/\s+/g, '-'))} required pattern="[a-z0-9][a-z0-9-]{1,48}[a-z0-9]" placeholder="example-college" />
-                    <small>Lowercase letters, numbers and hyphens; 3–50 characters.</small>
-                  </div>
-                  <div className="field-group">
-                    <label>Subdomain *</label>
-                    <div className="subdomain-input">
-                      <input value={form.subdomain} onChange={e => updateField('subdomain', e.target.value.toLowerCase().replace(/\s+/g, '-'))} required pattern="[a-z0-9][a-z0-9-]{1,48}[a-z0-9]" placeholder="example-college" />
-                      <span>SUBDOMAIN</span>
-                    </div>
-                    <small>This is the institution’s unique MedRecord address label.</small>
-                  </div>
-                </>
-              )}
-
-              <div className="field-group">
-                <label>Institution email</label>
-                <input type="email" value={form.email} onChange={e => updateField('email', e.target.value)} placeholder="info@college.edu.ng" />
-              </div>
-              <div className="field-group">
-                <label>Phone number</label>
-                <input value={form.phone} onChange={e => updateField('phone', e.target.value)} placeholder="080..." />
-              </div>
-              <div className="field-group">
-                <label>Address</label>
-                <input value={form.address} onChange={e => updateField('address', e.target.value)} placeholder="College address" />
-              </div>
-              <div className="field-group">
-                <label>RC number</label>
-                <input value={form.rc_number} onChange={e => updateField('rc_number', e.target.value)} placeholder="Optional registration number" />
-              </div>
-            </div>
-
-            {error && <div className="error-message">{error}</div>}
-
-            <div className="form-actions">
-              <button type="button" className="secondary-button" onClick={() => setShowForm(false)}>Cancel</button>
-              <button type="submit" className="primary-button" disabled={saving}>
-                <Save size={15} /> {saving ? 'Saving...' : editing ? 'Save changes' : 'Register college'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      <div className="college-list-heading">
-        <div>
-          <h3>Registered institutions</h3>
-          <p>{filteredColleges.length} institution{filteredColleges.length === 1 ? '' : 's'} found</p>
-        </div>
-        <span className="college-count">{colleges.length} total</span>
-      </div>
-
-      {loading ? (
-        <div className="empty-state"><RefreshCw className="spin-icon" size={22} /><p>Loading colleges...</p></div>
-      ) : filteredColleges.length === 0 ? (
-        <div className="empty-state">
-          <Building2 size={30} />
-          <h3>{search ? 'No matching colleges' : 'No colleges registered yet'}</h3>
-          <p>{search ? 'Try another search term.' : 'Register your first institution to begin building the MedRecord network.'}</p>
-          {!search && <button className="primary-button" onClick={openCreateForm}><Plus size={16} /> Register first college</button>}
-        </div>
-      ) : (
-        <div className="college-table-wrap">
-          <table className="college-table">
-            <thead>
-              <tr>
-                <th>Institution</th>
-                <th>Contact</th>
-                <th>Subdomain</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredColleges.map(college => (
-                <tr key={college.id}>
-                  <td>
-                    <div className="college-name-cell">
-                      <div className="college-avatar"><Building2 size={17} /></div>
-                      <div><strong>{college.name}</strong><span>{college.legal_name || college.slug}</span></div>
-                    </div>
-                  </td>
-                  <td>
-                    <div className="college-contact">
-                      {college.email && <span><Mail size={12} />{college.email}</span>}
-                      {college.phone && <span><Phone size={12} />{college.phone}</span>}
-                      {!college.email && !college.phone && <span>—</span>}
-                    </div>
-                  </td>
-                  <td><span className="subdomain-label">{college.subdomain}</span></td>
-                  <td>
-                    <span className={`college-status ${college.is_active ? 'active' : 'suspended'}`}>
-                      <span />{college.is_active ? 'Active' : 'Suspended'}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="table-actions">
-                      <button className="table-action" onClick={() => openEditForm(college)} title="Edit college"><Pencil size={15} /></button>
-                      <button className={`table-action ${college.is_active ? 'danger-action' : 'activate-action'}`} onClick={() => toggleCollege(college)} title={college.is_active ? 'Suspend college' : 'Activate college'}>
-                        <Power size={15} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
+    </main>
+  )
 }
 
 function AdminHome({ email, onSignOut }) {
-  const [page, setPage] = useState('overview');
-
-  const navigation = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'colleges', label: 'Colleges', icon: Building2 },
-    { id: 'users', label: 'Platform users', icon: Users, soon: true },
-    { id: 'transactions', label: 'Transactions', icon: WalletCards, soon: true }
-  ];
-
-  const modules = [
-    { id: 'colleges', title: 'College management', description: 'Register institutions and manage their platform access.', icon: Building2, tone: 'blue', status: 'AVAILABLE' },
-    { id: 'users', title: 'Users and access', description: 'Manage platform administrators and institutional accounts.', icon: Users, tone: 'purple', status: 'COMING NEXT' },
-    { id: 'transactions', title: 'Payments and finance', description: 'Monitor payment activity and platform commissions.', icon: WalletCards, tone: 'green', status: 'COMING NEXT' },
-    { id: 'activity', title: 'Platform activity', description: 'Review important events and administrative activity.', icon: Activity, tone: 'amber', status: 'COMING NEXT' }
-  ];
-
-  function navigate(id) {
-    if (id === 'users' || id === 'transactions' || id === 'activity') return;
-    setPage(id);
-  }
-
   return (
     <div className="dashboard-shell">
       <aside className="sidebar">
         <Brand />
-        <div className="sidebar-label">PLATFORM</div>
-        {navigation.map(item => {
-          const Icon = item.icon;
-          return (
-            <button key={item.id} className={`nav-item ${page === item.id ? 'active' : ''} ${item.soon ? 'muted' : ''}`} onClick={() => navigate(item.id)}>
-              <Icon size={17} />
-              <span>{item.label}</span>
-              {item.soon && <span className="soon">SOON</span>}
-            </button>
-          );
-        })}
-        <div className="sidebar-bottom">
-          <div className="admin-avatar">A</div>
-          <div className="admin-info"><strong>Platform admin</strong><span>{email}</span></div>
-          <button className="icon-button" onClick={onSignOut} title="Sign out"><LogOut size={17} /></button>
-        </div>
+        <div className="sidebar-label">WORKSPACE</div>
+        <div className="nav-item active"><LayoutDashboard size={18} /> Overview</div>
+        <div className="nav-item muted"><Building2 size={18} /> Colleges <span className="soon">NEXT</span></div>
+        <div className="nav-item muted"><Users size={18} /> Platform users</div>
+        <div className="nav-item muted"><WalletCards size={18} /> Transactions</div>
+        <div className="sidebar-bottom"><div className="admin-avatar">A</div><div className="admin-info"><strong>Platform administrator</strong><span>{email}</span></div><button className="icon-button" onClick={onSignOut} title="Sign out"><LogOut size={18} /></button></div>
       </aside>
-
       <main className="dashboard-main">
-        {page === 'overview' ? (
-          <>
-            <header className="dashboard-header">
-              <div><div className="eyebrow light">PLATFORM CONTROL CENTRE</div><h1>Overview</h1><p>Manage and monitor the MedRecord network.</p></div>
-              <div className="status-pill"><span /> Platform secure</div>
-            </header>
-
-            <section className="welcome-panel">
-              <div>
-                <div className="welcome-kicker">MEDRECORD PLATFORM ADMINISTRATION</div>
-                <h2>Welcome to your control centre.</h2>
-                <p>Manage colleges, oversee platform operations and build a connected digital environment for higher institutions.</p>
-              </div>
-              <div className="welcome-art"><div className="art-circle"><GraduationCap size={43} /></div></div>
-            </section>
-
-            <div className="section-heading"><h3>Platform modules</h3><p>Tools for managing the MedRecord ecosystem.</p></div>
-            <div className="module-grid">
-              {modules.map(module => {
-                const Icon = module.icon;
-                return (
-                  <button key={module.id} className={`module-card module-card-button ${module.id === 'colleges' ? 'clickable' : ''}`} onClick={() => navigate(module.id)}>
-                    <div className={`module-icon ${module.tone}`}><Icon /></div>
-                    <div><h4>{module.title}</h4><p>{module.description}</p></div>
-                    <span className="module-status">{module.status}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="dashboard-foot"><ShieldCheck size={15} /> Signed in as a verified platform administrator.</div>
-          </>
-        ) : (
-          <>
-            <header className="dashboard-header">
-              <div>
-                <div className="eyebrow light">PLATFORM MANAGEMENT</div>
-                <h1>College management</h1>
-                <p>Register and manage institutions on MedRecord.</p>
-              </div>
-              <button className="back-button" onClick={() => setPage('overview')}><ArrowRight size={15} /> Overview</button>
-            </header>
-            <CollegeManagement />
-            <div className="dashboard-foot"><ShieldCheck size={15} /> College management actions are restricted to verified platform administrators.</div>
-          </>
-        )}
+        <header className="dashboard-header"><div><div className="eyebrow light">MEDRECORD CONTROL CENTRE</div><h1>Platform overview</h1><p>Welcome to your administration workspace.</p></div><div className="status-pill"><span /> Secure session active</div></header>
+        <section className="welcome-panel"><div><div className="welcome-kicker">YOUR PLATFORM IS READY TO GROW</div><h2>Welcome to MedRecord.</h2><p>Your platform administrator access is active. We will add college onboarding, institutional management and financial operations here in the next stages.</p></div><div className="welcome-art"><div className="art-circle"><GraduationCap size={54} /></div></div></section>
+        <div className="section-heading"><div><h3>Platform modules</h3><p>These modules will be connected as we build the system.</p></div></div>
+        <section className="module-grid">
+          <article className="module-card"><div className="module-icon blue"><Building2 /></div><div><h4>College management</h4><p>Register and manage institutions on MedRecord.</p></div><span className="module-status">Planned</span></article>
+          <article className="module-card"><div className="module-icon purple"><Users /></div><div><h4>Users and access</h4><p>Manage platform and college administrator access.</p></div><span className="module-status">Planned</span></article>
+          <article className="module-card"><div className="module-icon green"><WalletCards /></div><div><h4>Payments and finance</h4><p>Monitor payment setup, settlements and commission.</p></div><span className="module-status">Planned</span></article>
+          <article className="module-card"><div className="module-icon amber"><Activity /></div><div><h4>Platform activity</h4><p>Review operational activity and system health.</p></div><span className="module-status">Planned</span></article>
+        </section>
+        <div className="dashboard-foot"><CheckCircle2 size={16} /> Signed in securely as a verified MedRecord platform administrator.</div>
       </main>
     </div>
-  );
+  )
 }
 
 export default function App() {
-  const [session, setSession] = useState(null);
-  const [checking, setChecking] = useState(true);
-  const [adminState, setAdminState] = useState('checking');
-  const [adminError, setAdminError] = useState('');
+  const [session, setSession] = useState(null)
+  const [checking, setChecking] = useState(true)
+  const [adminState, setAdminState] = useState('checking')
+  const [adminError, setAdminError] = useState('')
 
   useEffect(() => {
-    let mounted = true;
-
-    async function verifyAdmin(currentSession) {
-      if (!currentSession) {
-        if (mounted) {
-          setSession(null);
-          setAdminState('signed_out');
-          setChecking(false);
-        }
-        return;
-      }
-
-      if (mounted) {
-        setSession(currentSession);
-        setAdminState('checking');
-        setAdminError('');
-      }
-
-      const { data, error } = await supabase.rpc('medrecord_is_platform_admin');
-
-      if (!mounted) return;
-
-      if (error) {
-        setAdminError(error.message);
-        setAdminState('error');
-      } else {
-        setAdminState(data === true ? 'yes' : 'no');
-      }
-
-      setChecking(false);
-    }
-
+    if (!supabase) { setChecking(false); return }
     supabase.auth.getSession().then(({ data }) => {
-      verifyAdmin(data.session);
-    });
+      setSession(data.session)
+      setChecking(false)
+    })
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession)
+      if (!nextSession) setAdminState('checking')
+    })
+    return () => listener.subscription.unsubscribe()
+  }, [])
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      verifyAdmin(newSession);
-    });
+  useEffect(() => {
+    let alive = true
+    async function verifyAdmin() {
+      if (!session || !supabase) return
+      setAdminState('checking')
+      setAdminError('')
+      const { data, error } = await supabase.rpc('medrecord_is_platform_admin')
+      if (!alive) return
+      if (error) {
+        setAdminState('error')
+        setAdminError(error.message)
+      } else if (data === true) {
+        setAdminState('yes')
+      } else {
+        setAdminState('no')
+      }
+    }
+    verifyAdmin()
+    return () => { alive = false }
+  }, [session])
 
-    return () => {
-      mounted = false;
-      authListener.subscription.unsubscribe();
-    };
-  }, []);
-
-  async function handleSignOut() {
-    await supabase.auth.signOut();
-    setSession(null);
-    setAdminState('signed_out');
+  async function signOut() {
+    await supabase?.auth.signOut()
+    setSession(null)
+    setAdminState('checking')
   }
 
-  if (checking || adminState === 'checking') {
-    return <div className="loading-screen"><Brand /><p>Securing your workspace...</p></div>;
-  }
-
-  if (!session || adminState === 'signed_out') {
-    return <Login onLogin={newSession => {
-      setSession(newSession);
-      setChecking(true);
-      setAdminState('checking');
-    }} />;
-  }
-
-  if (adminState === 'error') {
-    return (
-      <div className="access-screen">
-        <div className="access-card">
-          <AlertCircle size={34} />
-          <h2>Unable to verify access</h2>
-          <p>MedRecord could not confirm your platform administrator permissions.</p>
-          <code>{adminError}</code>
-          <button className="sign-in-button" onClick={handleSignOut}>Return to sign in</button>
-        </div>
-      </div>
-    );
-  }
-
-  if (adminState !== 'yes') {
-    return (
-      <div className="access-screen">
-        <div className="access-card">
-          <ShieldCheck size={36} />
-          <h2>Platform access required</h2>
-          <p>This account is signed in, but it does not have active platform administrator access.</p>
-          <button className="sign-in-button" onClick={handleSignOut}>Sign out</button>
-        </div>
-      </div>
-    );
-  }
-
-  return <AdminHome email={session.user.email} onSignOut={handleSignOut} />;
+  if (checking) return <div className="loading-screen"><Brand /><p>Preparing your secure workspace…</p></div>
+  if (!session) return <Login onLogin={setSession} />
+  if (adminState === 'checking') return <div className="loading-screen"><Brand /><p>Verifying administrator access…</p></div>
+  if (adminState === 'error') return <div className="access-screen"><div className="access-card"><ShieldCheck size={32} /><h2>Administrator verification needs setup</h2><p>Your sign-in succeeded, but the secure administrator check is not ready yet.</p><code>{adminError}</code><p>Ask the project setup guide for the SQL step, then refresh this page.</p><button className="sign-in-button" onClick={signOut}>Sign out</button></div></div>
+  if (adminState === 'no') return <div className="access-screen"><div className="access-card"><ShieldCheck size={32} /><h2>Administrator access not found</h2><p>This account is not currently authorised as an active MedRecord platform administrator.</p><button className="sign-in-button" onClick={signOut}>Sign out</button></div></div>
+  return <AdminHome email={session.user.email} onSignOut={signOut} />
 }
