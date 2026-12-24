@@ -129,3 +129,122 @@ button:disabled{cursor:not-allowed;opacity:.6}
   line-height: 1.55;
   font-size: 13px;
 }
+
+
+/* College registration and first-administrator onboarding */
+.application-card {
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+.application-form {
+  gap: 10px;
+}
+.application-form h3 {
+  margin: 18px 0 2px;
+  color: #15233b;
+  font-size: 14px;
+  font-weight: 800;
+}
+.application-form input {
+  width: 100%;
+}
+.application-help {
+  margin: 0 0 4px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.form-section-label {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+.form-section-label strong {
+  color: #15233b;
+}
+.form-section-label small {
+  display: block;
+  margin-top: 4px;
+  color: #64748b;
+}
+@media (max-width: 760px) {
+  .application-card {
+    max-height: none;
+    margin: 18px 0;
+  }
+}
+
+
+.application-review-panel {
+  margin-top: 18px;
+}
+.application-review-list {
+  display: grid;
+  gap: 12px;
+}
+.application-review-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+}
+.application-review-main {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.application-review-main strong {
+  color: #15233b;
+  font-size: 14px;
+}
+.application-review-main span {
+  color: #64748b;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.application-review-main .application-state {
+  color: #1746a2;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.application-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 650px) {
+  .application-review-item {
+    flex-direction: column;
+  }
+}
+
+.application-form > input {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid #dce4ef;
+  border-radius: 9px;
+  padding: 0 12px;
+  color: #1c2e49;
+  background: #fff;
+  outline: 0;
+  font: inherit;
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.application-form > input:focus {
+  border-color: #4382e1;
+  box-shadow: 0 0 0 3px #4382e119;
+}
+.application-form > label {
+  margin: 5px 0 0;
+}
+.application-form .sign-in-button {
+  margin-top: 10px;
+}
+.application-form .back-to-login {
+  align-self: center;
+  margin-top: 6px;
+}

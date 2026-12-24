@@ -19,7 +19,7 @@ function Brand() {
   );
 }
 
-function Login({ onLogin }) {
+function Login({ onLogin, onApply }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -180,8 +180,124 @@ function Login({ onLogin }) {
           )}
 
           <div className="secure-note"><ShieldCheck size={14} /> Protected platform administrator access</div>
+          <button type="button" className="forgot-link back-to-login" onClick={onApply}>
+            Apply to register your college
+          </button>
         </div>
         <div className="side-footer"><span>© {new Date().getFullYear()} MedRecord</span><span>Secure access</span></div>
+      </section>
+    </div>
+  );
+}
+
+
+function PublicCollegeApplication({ onBack }) {
+  const [form, setForm] = useState({
+    college_name: '', legal_name: '', college_email: '', college_phone: '',
+    college_address: '', rc_number: '', website_url: '',
+    applicant_full_name: '', applicant_email: '', applicant_phone: '',
+    admin_full_name: '', admin_email: '', admin_phone: ''
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+
+  function updateField(field, value) {
+    setForm(current => ({ ...current, [field]: value }));
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+    const { data, error } = await supabase.functions.invoke('college-registration', {
+      body: { action: 'submit_application', ...form }
+    });
+    if (error || !data?.success) {
+      setError(data?.error || error?.message || 'We could not submit your application. Please try again.');
+    } else {
+      setSubmitted(true);
+    }
+    setLoading(false);
+  }
+
+  return (
+    <div className="login-page">
+      <section className="login-story">
+        <Brand />
+        <div className="decor decor-one" />
+        <div className="decor decor-two" />
+        <div className="story-content">
+          <div className="eyebrow"><span className="eyebrow-dot" /> JOIN THE MEDRECORD NETWORK</div>
+          <h1>Bring your<br /><span>college online.</span></h1>
+          <p className="story-copy">Submit your institution's details for review. If approved, the nominated College Administrator will receive an invitation to activate the college workspace.</p>
+          <div className="feature-list">
+            <div><Building2 size={17} /> A dedicated institutional workspace</div>
+            <div><GraduationCap size={17} /> Academic and student administration</div>
+            <div><ShieldCheck size={17} /> Secure institutional access</div>
+          </div>
+        </div>
+        <div className="story-footer">SECURE <span>•</span> CONNECTED <span>•</span> INSTITUTION-READY</div>
+      </section>
+      <section className="login-side">
+        <div className="mobile-brand"><Brand /></div>
+        <div className="login-card-wrap application-card">
+          <div className="login-heading">
+            <div className="login-icon"><Building2 size={23} /></div>
+            <div className="eyebrow light">COLLEGE REGISTRATION</div>
+            <h2>{submitted ? 'Application received' : 'Register your institution'}</h2>
+            <p>{submitted ? 'Your application has been submitted for review. The nominated administrator will receive an invitation if the application is approved.' : 'Provide the institution, applicant and nominated administrator details.'}</p>
+          </div>
+          {submitted ? (
+            <>
+              <div className="success-message auth-success">Your application was received successfully. Please keep an eye on the applicant email address for updates.</div>
+              <button className="sign-in-button" type="button" onClick={onBack}>Return to sign in <ArrowRight size={17} /></button>
+            </>
+          ) : (
+            <form className="login-form application-form" onSubmit={handleSubmit}>
+              <h3>Institution details</h3>
+              <label>College name *</label>
+              <input value={form.college_name} onChange={e => updateField('college_name', e.target.value)} required placeholder="Full institution name" />
+              <label>Legal name</label>
+              <input value={form.legal_name} onChange={e => updateField('legal_name', e.target.value)} placeholder="Registered legal name (optional)" />
+              <label>Institution email</label>
+              <input type="email" value={form.college_email} onChange={e => updateField('college_email', e.target.value)} placeholder="info@college.edu.ng" />
+              <label>Institution phone</label>
+              <input value={form.college_phone} onChange={e => updateField('college_phone', e.target.value)} placeholder="Phone number" />
+              <label>Address</label>
+              <input value={form.college_address} onChange={e => updateField('college_address', e.target.value)} placeholder="Institution address" />
+              <label>RC number</label>
+              <input value={form.rc_number} onChange={e => updateField('rc_number', e.target.value)} placeholder="Optional" />
+              <label>Website</label>
+              <input type="url" value={form.website_url} onChange={e => updateField('website_url', e.target.value)} placeholder="https://" />
+
+              <h3>Applicant details</h3>
+              <label>Your full name *</label>
+              <input value={form.applicant_full_name} onChange={e => updateField('applicant_full_name', e.target.value)} required />
+              <label>Your email *</label>
+              <input type="email" value={form.applicant_email} onChange={e => updateField('applicant_email', e.target.value)} required />
+              <label>Your phone</label>
+              <input value={form.applicant_phone} onChange={e => updateField('applicant_phone', e.target.value)} />
+
+              <h3>Nominated College Administrator</h3>
+              <p className="application-help">This person will receive the college administrator invitation if the application is approved. They can be different from the applicant.</p>
+              <label>Administrator full name *</label>
+              <input value={form.admin_full_name} onChange={e => updateField('admin_full_name', e.target.value)} required />
+              <label>Administrator email *</label>
+              <input type="email" value={form.admin_email} onChange={e => updateField('admin_email', e.target.value)} required />
+              <label>Administrator phone</label>
+              <input value={form.admin_phone} onChange={e => updateField('admin_phone', e.target.value)} />
+
+              {error && <div className="error-message">{error}</div>}
+              <button className="sign-in-button" type="submit" disabled={loading}>
+                {loading ? 'Submitting application...' : 'Submit application'}
+                {!loading && <ArrowRight size={17} />}
+              </button>
+              <button type="button" className="forgot-link back-to-login" onClick={onBack}>Back to sign in</button>
+            </form>
+          )}
+        </div>
+        <div className="side-footer"><span>© {new Date().getFullYear()} MedRecord</span><span>College registration</span></div>
       </section>
     </div>
   );
@@ -278,7 +394,10 @@ const emptyCollege = {
   email: '',
   phone: '',
   address: '',
-  rc_number: ''
+  rc_number: '',
+  admin_full_name: '',
+  admin_email: '',
+  admin_phone: ''
 };
 
 function CollegeManagement() {
@@ -291,6 +410,53 @@ function CollegeManagement() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyCollege);
+  const [applications, setApplications] = useState([]);
+  const [showApplications, setShowApplications] = useState(false);
+  const [applicationLoading, setApplicationLoading] = useState(false);
+  const [applicationAction, setApplicationAction] = useState('');
+
+  async function loadApplications() {
+    setApplicationLoading(true);
+    const { data, error } = await supabase.functions.invoke('college-registration', {
+      body: { action: 'list_applications' }
+    });
+    if (error || !data?.success) {
+      setError(data?.error || error?.message || 'Could not load registration applications.');
+    } else {
+      setApplications(data.applications || []);
+    }
+    setApplicationLoading(false);
+  }
+
+  async function handleApplicationAction(action, application) {
+    let reason = '';
+    if (action === 'reject_application') {
+      reason = window.prompt('Enter a reason for rejecting this application:') || '';
+      if (!reason.trim()) return;
+    } else if (action === 'approve_application' &&
+      !window.confirm(`Approve ${application.college_name} and invite ${application.admin_email} as its first College Administrator?`)) {
+      return;
+    } else if (action === 'retry_provisioning' &&
+      !window.confirm(`Retry administrator invitation and setup for ${application.college_name}?`)) {
+      return;
+    }
+
+    setApplicationAction(application.id);
+    setError('');
+    const { data, error } = await supabase.functions.invoke('college-registration', {
+      body: { action, application_id: application.id, reason }
+    });
+    if (error || !data?.success) {
+      setError(data?.error || error?.message || 'The application action could not be completed.');
+    } else {
+      setNotice(action === 'reject_application' ? 'Application rejected.' :
+        action === 'approve_application' ? 'Application approved and provisioning completed.' :
+        'Provisioning retry completed.');
+      await loadApplications();
+      await loadColleges();
+    }
+    setApplicationAction('');
+  }
 
   async function loadColleges() {
     setLoading(true);
@@ -360,26 +526,34 @@ function CollegeManagement() {
         p_rc_number: form.rc_number.trim() || null
       });
     } else {
-      result = await supabase.rpc('medrecord_platform_create_college', {
-        p_name: form.name.trim(),
-        p_legal_name: form.legal_name.trim() || null,
-        p_slug: form.slug.trim().toLowerCase(),
-        p_subdomain: form.subdomain.trim().toLowerCase(),
-        p_email: form.email.trim() || null,
-        p_phone: form.phone.trim() || null,
-        p_address: form.address.trim() || null,
-        p_rc_number: form.rc_number.trim() || null
+      result = await supabase.functions.invoke('college-registration', {
+        body: {
+          action: 'create_college',
+          college_name: form.name.trim(),
+          legal_name: form.legal_name.trim() || null,
+          college_email: form.email.trim() || null,
+          college_phone: form.phone.trim() || null,
+          college_address: form.address.trim() || null,
+          rc_number: form.rc_number.trim() || null,
+          admin_full_name: form.admin_full_name.trim(),
+          admin_email: form.admin_email.trim(),
+          admin_phone: form.admin_phone.trim() || null
+        }
       });
     }
 
-    if (result.error) {
-      setError(result.error.message);
+    if (result.error || (!editing && !result.data?.success)) {
+      setError(result.data?.error || result.error?.message || 'The college could not be registered.');
       setSaving(false);
       return;
     }
 
     setShowForm(false);
-    setNotice(editing ? 'College details updated successfully.' : 'College registered successfully.');
+    setNotice(editing
+      ? 'College details updated successfully.'
+      : result.data?.invitation_sent
+        ? 'College registered. The first College Administrator invitation has been sent.'
+        : 'College registered. The nominated administrator already has a MedRecord account and can sign in with it.');
     setForm(emptyCollege);
     setEditing(null);
     await loadColleges();
@@ -434,6 +608,13 @@ function CollegeManagement() {
           />
         </div>
         <div className="college-toolbar-actions">
+          <button className="secondary-button" onClick={() => {
+            const next = !showApplications;
+            setShowApplications(next);
+            if (next) loadApplications();
+          }}>
+            <Mail size={15} /> {showApplications ? 'Hide applications' : 'Review applications'}
+          </button>
           <button className="secondary-button" onClick={loadColleges} disabled={loading}>
             <RefreshCw size={15} /> Refresh
           </button>
@@ -469,24 +650,6 @@ function CollegeManagement() {
                 <input value={form.legal_name} onChange={e => updateField('legal_name', e.target.value)} placeholder="Registered legal name" />
               </div>
 
-              {!editing && (
-                <>
-                  <div className="field-group">
-                    <label>College slug *</label>
-                    <input value={form.slug} onChange={e => updateField('slug', e.target.value.toLowerCase().replace(/\s+/g, '-'))} required pattern="[a-z0-9][a-z0-9-]{1,48}[a-z0-9]" placeholder="example-college" />
-                    <small>Lowercase letters, numbers and hyphens; 3–50 characters.</small>
-                  </div>
-                  <div className="field-group">
-                    <label>Subdomain *</label>
-                    <div className="subdomain-input">
-                      <input value={form.subdomain} onChange={e => updateField('subdomain', e.target.value.toLowerCase().replace(/\s+/g, '-'))} required pattern="[a-z0-9][a-z0-9-]{1,48}[a-z0-9]" placeholder="example-college" />
-                      <span>SUBDOMAIN</span>
-                    </div>
-                    <small>This is the institution’s unique MedRecord address label.</small>
-                  </div>
-                </>
-              )}
-
               <div className="field-group">
                 <label>Institution email</label>
                 <input type="email" value={form.email} onChange={e => updateField('email', e.target.value)} placeholder="info@college.edu.ng" />
@@ -503,6 +666,23 @@ function CollegeManagement() {
                 <label>RC number</label>
                 <input value={form.rc_number} onChange={e => updateField('rc_number', e.target.value)} placeholder="Optional registration number" />
               </div>
+              {!editing && (
+                <>
+                  <div className="field-group form-section-label"><strong>First College Administrator</strong><small>This person will receive the activation invitation.</small></div>
+                  <div className="field-group">
+                    <label>Administrator full name *</label>
+                    <input value={form.admin_full_name} onChange={e => updateField('admin_full_name', e.target.value)} required placeholder="Full name" />
+                  </div>
+                  <div className="field-group">
+                    <label>Administrator email *</label>
+                    <input type="email" value={form.admin_email} onChange={e => updateField('admin_email', e.target.value)} required placeholder="admin@college.edu.ng" />
+                  </div>
+                  <div className="field-group">
+                    <label>Administrator phone</label>
+                    <input value={form.admin_phone} onChange={e => updateField('admin_phone', e.target.value)} placeholder="Optional phone number" />
+                  </div>
+                </>
+              )}
             </div>
 
             {error && <div className="error-message">{error}</div>}
@@ -514,6 +694,54 @@ function CollegeManagement() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+
+      {showApplications && (
+        <div className="college-form-panel application-review-panel">
+          <div className="form-panel-heading">
+            <div>
+              <h3>College registration applications</h3>
+              <p>Review online requests and provision approved institutions.</p>
+            </div>
+            <button className="secondary-button" onClick={loadApplications} disabled={applicationLoading}>
+              <RefreshCw size={14} /> Refresh
+            </button>
+          </div>
+          {applicationLoading ? (
+            <div className="empty-state"><RefreshCw className="spin-icon" size={20} /><p>Loading applications...</p></div>
+          ) : applications.length === 0 ? (
+            <div className="empty-state"><p>No registration applications have been submitted.</p></div>
+          ) : (
+            <div className="application-review-list">
+              {applications.map(application => (
+                <div className="application-review-item" key={application.id}>
+                  <div className="application-review-main">
+                    <strong>{application.college_name}</strong>
+                    <span>Applicant: {application.applicant_full_name} · {application.applicant_email}</span>
+                    <span>Proposed administrator: {application.admin_full_name} · {application.admin_email}</span>
+                    <span className="application-state">
+                      {application.application_status.replace('_', ' ')} · {application.provisioning_status.replace('_', ' ')}
+                    </span>
+                    {application.provisioning_error && <span className="error-message">{application.provisioning_error}</span>}
+                  </div>
+                  <div className="application-review-actions">
+                    {application.application_status === 'pending' || application.application_status === 'under_review' ? (
+                      <>
+                        <button className="primary-button" disabled={applicationAction === application.id} onClick={() => handleApplicationAction('approve_application', application)}>Approve & invite</button>
+                        <button className="secondary-button" disabled={applicationAction === application.id} onClick={() => handleApplicationAction('reject_application', application)}>Reject</button>
+                      </>
+                    ) : application.application_status === 'approved' && application.provisioning_status !== 'completed' ? (
+                      <button className="primary-button" disabled={applicationAction === application.id} onClick={() => handleApplicationAction('retry_provisioning', application)}>
+                        {applicationAction === application.id ? 'Working...' : 'Retry setup'}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -699,7 +927,9 @@ export default function App() {
   const [checking, setChecking] = useState(true);
   const [adminState, setAdminState] = useState('checking');
   const [adminError, setAdminError] = useState('');
+  const [collegeAdminAccess, setCollegeAdminAccess] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState(false);
+  const [applicationMode, setApplicationMode] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -727,8 +957,27 @@ export default function App() {
       if (error) {
         setAdminError(error.message);
         setAdminState('error');
+      } else if (data === true) {
+        setCollegeAdminAccess(false);
+        setAdminState('yes');
       } else {
-        setAdminState(data === true ? 'yes' : 'no');
+        const { data: membership, error: membershipError } = await supabase
+          .from('college_memberships')
+          .select('college_id')
+          .eq('user_id', currentSession.user.id)
+          .eq('role', 'college_admin')
+          .eq('is_active', true)
+          .limit(1)
+          .maybeSingle();
+
+        if (!mounted) return;
+        if (!membershipError && membership) {
+          setCollegeAdminAccess(true);
+          setAdminState('college_admin');
+        } else {
+          setCollegeAdminAccess(false);
+          setAdminState('no');
+        }
       }
 
       setChecking(false);
@@ -766,6 +1015,10 @@ export default function App() {
     setAdminState('signed_out');
   }
 
+  if (applicationMode) {
+    return <PublicCollegeApplication onBack={() => setApplicationMode(false)} />;
+  }
+
   if (recoveryMode) {
     return <ResetPassword onBackToLogin={async () => {
       await supabase.auth.signOut();
@@ -781,11 +1034,14 @@ export default function App() {
   }
 
   if (!session || adminState === 'signed_out') {
-    return <Login onLogin={newSession => {
-      setSession(newSession);
-      setChecking(true);
-      setAdminState('checking');
-    }} />;
+    return <Login
+      onApply={() => setApplicationMode(true)}
+      onLogin={newSession => {
+        setSession(newSession);
+        setChecking(true);
+        setAdminState('checking');
+      }}
+    />;
   }
 
   if (adminState === 'error') {
@@ -797,6 +1053,19 @@ export default function App() {
           <p>MedRecord could not confirm your platform administrator permissions.</p>
           <code>{adminError}</code>
           <button className="sign-in-button" onClick={handleSignOut}>Return to sign in</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (adminState === 'college_admin' && collegeAdminAccess) {
+    return (
+      <div className="access-screen">
+        <div className="access-card">
+          <Building2 size={36} />
+          <h2>College Administrator access confirmed</h2>
+          <p>Your account has been linked to a college successfully. The College Administrator workspace is still being built and is not available in this deployment yet.</p>
+          <button className="sign-in-button" onClick={handleSignOut}>Sign out</button>
         </div>
       </div>
     );
