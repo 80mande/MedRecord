@@ -7,6 +7,42 @@ import {
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 
+
+// Invoke administrator-only registration actions with the current Supabase
+// access token explicitly attached to the request.
+async function invokeCollegeRegistrationAsAdmin(body) {
+  try {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+
+    if (sessionError) {
+      return {
+        data: null,
+        error: new Error(sessionError.message || 'Could not verify your sign-in session.')
+      };
+    }
+
+    if (!accessToken) {
+      return {
+        data: null,
+        error: new Error('Your sign-in session has expired. Please sign in again.')
+      };
+    }
+
+    return await supabase.functions.invoke('college-registration', {
+      body,
+      headers: {
+        Authorization: `Bearer ${accessToken}`
+      }
+    });
+  } catch (err) {
+    return {
+      data: null,
+      error: new Error(err?.message || 'The registration service could not be reached.')
+    };
+  }
+}
+
 function Brand() {
   return (
     <div className="brand-lockup">
@@ -417,15 +453,21 @@ function CollegeManagement() {
 
   async function loadApplications() {
     setApplicationLoading(true);
-    const { data, error } = await supabase.functions.invoke('college-registration', {
-      body: { action: 'list_applications' }
-    });
-    if (error || !data?.success) {
-      setError(data?.error || error?.message || 'Could not load registration applications.');
-    } else {
-      setApplications(data.applications || []);
+    setError('');
+
+    try {
+      const { data, error } = await invokeCollegeRegistrationAsAdmin({
+        action: 'list_applications'
+      });
+
+      if (error || !data?.success) {
+        setError(data?.error || error?.message || 'Could not load registration applications.');
+      } else {
+        setApplications(data.applications || []);
+      }
+    } finally {
+      setApplicationLoading(false);
     }
-    setApplicationLoading(false);
   }
 
   async function handleApplicationAction(action, application) {
@@ -443,19 +485,25 @@ function CollegeManagement() {
 
     setApplicationAction(application.id);
     setError('');
-    const { data, error } = await supabase.functions.invoke('college-registration', {
-      body: { action, application_id: application.id, reason }
-    });
-    if (error || !data?.success) {
-      setError(data?.error || error?.message || 'The application action could not be completed.');
-    } else {
-      setNotice(action === 'reject_application' ? 'Application rejected.' :
-        action === 'approve_application' ? 'Application approved and provisioning completed.' :
-        'Provisioning retry completed.');
-      await loadApplications();
-      await loadColleges();
+    try {
+      const { data, error } = await invokeCollegeRegistrationAsAdmin({
+        action,
+        application_id: application.id,
+        reason
+      });
+
+      if (error || !data?.success) {
+        setError(data?.error || error?.message || 'The application action could not be completed.');
+      } else {
+        setNotice(action === 'reject_application' ? 'Application rejected.' :
+          action === 'approve_application' ? 'Application approved and provisioning completed.' :
+          'Provisioning retry completed.');
+        await loadApplications();
+        await loadColleges();
+      }
+    } finally {
+      setApplicationAction('');
     }
-    setApplicationAction('');
   }
 
   async function loadColleges() {
@@ -526,19 +574,17 @@ function CollegeManagement() {
         p_rc_number: form.rc_number.trim() || null
       });
     } else {
-      result = await supabase.functions.invoke('college-registration', {
-        body: {
-          action: 'create_college',
-          college_name: form.name.trim(),
-          legal_name: form.legal_name.trim() || null,
-          college_email: form.email.trim() || null,
-          college_phone: form.phone.trim() || null,
-          college_address: form.address.trim() || null,
-          rc_number: form.rc_number.trim() || null,
-          admin_full_name: form.admin_full_name.trim(),
-          admin_email: form.admin_email.trim(),
-          admin_phone: form.admin_phone.trim() || null
-        }
+      result = await invokeCollegeRegistrationAsAdmin({
+        action: 'create_college',
+        college_name: form.name.trim(),
+        legal_name: form.legal_name.trim() || null,
+        college_email: form.email.trim() || null,
+        college_phone: form.phone.trim() || null,
+        college_address: form.address.trim() || null,
+        rc_number: form.rc_number.trim() || null,
+        admin_full_name: form.admin_full_name.trim(),
+        admin_email: form.admin_email.trim(),
+        admin_phone: form.admin_phone.trim() || null
       });
     }
 
