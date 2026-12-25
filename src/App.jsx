@@ -3,7 +3,7 @@ import {
   Activity, ArrowRight, Building2, CheckCircle2,
   GraduationCap, LayoutDashboard, LockKeyhole, LogOut, Mail,
   ShieldCheck, Users, WalletCards, Plus, Search, RefreshCw,
-  Pencil, X, Save, Power, Phone, AlertCircle
+  Pencil, X, Save, Power, Phone, AlertCircle, CalendarDays, BookOpen, Building, Menu, ChevronDown
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 
@@ -968,12 +968,274 @@ function AdminHome({ email, onSignOut }) {
   );
 }
 
+
+const workspaceStyles = {
+  shell: { minHeight: '100vh', display: 'flex', background: '#F4F7FC', color: '#14213D', fontFamily: 'inherit' },
+  side: { width: 248, background: '#102B63', color: '#fff', padding: 22, display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 },
+  main: { flex: 1, minWidth: 0, padding: '28px clamp(16px, 3vw, 38px)', maxWidth: 1500, margin: '0 auto', width: '100%' },
+  nav: { display: 'flex', alignItems: 'center', gap: 11, width: '100%', padding: '12px 13px', border: 0, borderRadius: 10, color: '#DCE7FF', background: 'transparent', textAlign: 'left', cursor: 'pointer', fontSize: 14, fontWeight: 600 },
+  card: { background: '#fff', border: '1px solid #E5EAF3', borderRadius: 15, padding: 20, boxShadow: '0 5px 18px rgba(20,42,80,.035)' },
+  field: { width: '100%', padding: '11px 12px', border: '1px solid #D9E1EE', borderRadius: 9, font: 'inherit', boxSizing: 'border-box', background: '#fff' },
+  button: { border: 0, borderRadius: 9, padding: '10px 14px', background: '#1746A2', color: '#fff', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 7 },
+  secondary: { border: '1px solid #D9E1EE', borderRadius: 9, padding: '10px 14px', background: '#fff', color: '#263957', fontWeight: 650, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 7 }
+};
+
+function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
+  const [workspace, setWorkspace] = useState(null);
+  const [page, setPage] = useState('overview');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [form, setForm] = useState({});
+  const [editingId, setEditingId] = useState(null);
+
+  const navItems = [
+    { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'profile', label: 'College profile', icon: Building2 },
+    { id: 'sessions', label: 'Academic sessions', icon: CalendarDays },
+    { id: 'departments', label: 'Departments', icon: Building },
+    { id: 'programmes', label: 'Programmes', icon: BookOpen }
+  ];
+
+  async function loadWorkspace(showSpinner = true) {
+    if (showSpinner) setLoading(true);
+    setError('');
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_get_workspace', {
+      p_college_id: collegeId
+    });
+    if (rpcError) setError(rpcError.message);
+    else if (!data?.college) setError('College information could not be loaded.');
+    else setWorkspace(data);
+    setLoading(false);
+  }
+
+  useEffect(() => { loadWorkspace(); }, [collegeId]);
+  useEffect(() => {
+    if (page === 'profile' && workspace?.college) setForm(current => Object.keys(current).length ? current : { ...workspace.college });
+  }, [page, workspace]);
+
+  function startForm(values) {
+    setForm(values);
+    setEditingId(values.id || null);
+    setError('');
+    setNotice('');
+  }
+
+  async function callRpc(name, args, successMessage) {
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const { data, error: rpcError } = await supabase.rpc(name, args);
+    if (rpcError) {
+      setError(rpcError.message);
+      setSaving(false);
+      return false;
+    }
+    setNotice(successMessage || data?.message || 'Changes saved successfully.');
+    setForm({});
+    setEditingId(null);
+    await loadWorkspace(false);
+    setSaving(false);
+    return true;
+  }
+
+  function setField(key, value) {
+    setForm(current => ({ ...current, [key]: value }));
+  }
+
+  const inputStyle = workspaceStyles.field;
+  const labelStyle = { display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#344563' };
+  const fieldWrap = { display: 'grid', gap: 6, marginBottom: 14 };
+  const heading = (title, subtitle, action) => (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 22 }}>
+      <div><h1 style={{ margin: 0, fontSize: 25 }}>{title}</h1><p style={{ margin: '6px 0 0', color: '#718096', fontSize: 14 }}>{subtitle}</p></div>
+      {action}
+    </div>
+  );
+  const field = (key, label, type = 'text', placeholder = '') => (
+    <div style={fieldWrap} key={key}>
+      <label style={labelStyle}>{label}</label>
+      <input style={inputStyle} type={type} value={form[key] ?? ''} placeholder={placeholder}
+        onChange={e => setField(key, e.target.value)} />
+    </div>
+  );
+  const textarea = (key, label, placeholder = '') => (
+    <div style={fieldWrap} key={key}>
+      <label style={labelStyle}>{label}</label>
+      <textarea style={{ ...inputStyle, minHeight: 90, resize: 'vertical' }} value={form[key] ?? ''} placeholder={placeholder}
+        onChange={e => setField(key, e.target.value)} />
+    </div>
+  );
+  const table = (headers, rows, empty) => (
+    <div style={{ overflowX: 'auto' }}>
+      {rows.length === 0 ? <div style={{ padding: 30, textAlign: 'center', color: '#718096' }}>{empty}</div> :
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+          <thead><tr>{headers.map(h => <th key={h} style={{ textAlign: 'left', padding: 12, color: '#718096', borderBottom: '1px solid #E5EAF3', whiteSpace: 'nowrap' }}>{h}</th>)}</tr></thead>
+          <tbody>{rows}</tbody>
+        </table>}
+    </div>
+  );
+  const cell = { padding: 12, borderBottom: '1px solid #EDF1F7', verticalAlign: 'middle' };
+  const smallAction = { ...workspaceStyles.secondary, padding: '7px 10px', fontSize: 12 };
+
+  if (loading && !workspace) return <div className="loading-screen"><Brand /><p>Loading your college workspace...</p></div>;
+  if (!workspace) return <div className="access-screen"><div className="access-card"><AlertCircle size={32}/><h2>Workspace unavailable</h2><p>{error || 'We could not load your college information.'}</p><button className="sign-in-button" onClick={() => loadWorkspace()}>Try again</button><button className="forgot-link" onClick={onSignOut}>Sign out</button></div></div>;
+
+  const college = workspace.college;
+  const counts = workspace.counts || {};
+  const currentSession = (workspace.sessions || []).find(s => s.is_current);
+
+  async function saveProfile(e) {
+    e.preventDefault();
+    await callRpc('medrecord_college_admin_update_profile', {
+      p_college_id: collegeId,
+      p_name: form.name ?? college.name,
+      p_legal_name: form.legal_name ?? college.legal_name ?? '',
+      p_email: form.email ?? college.email ?? '',
+      p_phone: form.phone ?? college.phone ?? '',
+      p_address: form.address ?? college.address ?? '',
+      p_website_url: form.website_url ?? college.website_url ?? '',
+      p_rc_number: form.rc_number ?? college.rc_number ?? '',
+      p_motto: form.motto ?? college.motto ?? '',
+      p_about_text: form.about_text ?? college.about_text ?? '',
+      p_provost_name: form.provost_name ?? college.provost_name ?? '',
+      p_provost_message: form.provost_message ?? college.provost_message ?? ''
+    }, 'College profile updated.');
+  }
+
+  async function saveSession(e) {
+    e.preventDefault();
+    if (editingId) return;
+    await callRpc('medrecord_college_admin_create_session', {
+      p_college_id: collegeId, p_name: form.name,
+      p_starts_on: form.starts_on || null, p_ends_on: form.ends_on || null
+    }, 'Academic session created.');
+  }
+
+  async function saveDepartment(e) {
+    e.preventDefault();
+    const args = editingId
+      ? { p_college_id: collegeId, p_department_id: editingId, p_name: form.name, p_code: form.code, p_description: form.description ?? '', p_is_active: form.is_active }
+      : { p_college_id: collegeId, p_name: form.name, p_code: form.code, p_description: form.description || '' };
+    await callRpc(editingId ? 'medrecord_college_admin_update_department' : 'medrecord_college_admin_create_department', args, editingId ? 'Department updated.' : 'Department created.');
+  }
+
+  async function saveProgramme(e) {
+    e.preventDefault();
+    const args = editingId
+      ? { p_college_id: collegeId, p_programme_id: editingId, p_department_id: form.department_id, p_name: form.name, p_code: form.code, p_award: form.award ?? '', p_duration_years: Number(form.duration_years || 2), p_is_active: form.is_active }
+      : { p_college_id: collegeId, p_department_id: form.department_id, p_name: form.name, p_code: form.code, p_award: form.award || '', p_duration_years: Number(form.duration_years || 2) };
+    await callRpc(editingId ? 'medrecord_college_admin_update_programme' : 'medrecord_college_admin_create_programme', args, editingId ? 'Programme updated.' : 'Programme created.');
+  }
+
+  const departmentName = id => workspace.departments.find(d => d.id === id)?.name || '—';
+  const pageContent = () => {
+    if (page === 'overview') return <>
+      {heading('College dashboard', 'Your institution at a glance.', <button style={workspaceStyles.secondary} onClick={() => loadWorkspace()}><RefreshCw size={15}/> Refresh</button>)}
+      <section style={{ ...workspaceStyles.card, background: 'linear-gradient(120deg,#123477,#1C55B5)', color: '#fff', marginBottom: 18 }}>
+        <div style={{ fontSize: 11, letterSpacing: 1.2, opacity: .8, fontWeight: 800 }}>COLLEGE ADMINISTRATION</div>
+        <h2 style={{ fontSize: 24, margin: '9px 0 5px' }}>{college.name}</h2>
+        <p style={{ margin: 0, opacity: .82 }}>{currentSession ? `Current academic session: ${currentSession.name}` : 'No active academic session selected yet.'}</p>
+      </section>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 14, marginBottom: 18 }}>
+        {[['Academic sessions', counts.sessions ?? 0, CalendarDays], ['Departments', counts.departments ?? 0, Building], ['Programmes', counts.programmes ?? 0, BookOpen], ['Active staff', counts.staff ?? 0, Users]].map(([label, value, Icon]) => <div key={label} style={workspaceStyles.card}><Icon color="#1746A2" size={21}/><div style={{ fontSize: 27, fontWeight: 800, marginTop: 12 }}>{value}</div><div style={{ color: '#718096', fontSize: 13 }}>{label}</div></div>)}
+      </div>
+      <div style={workspaceStyles.card}>
+        <h3 style={{ marginTop: 0 }}>Institutional setup</h3>
+        {[['College profile', !!college.name, 'profile'], ['Academic session', !!currentSession, 'sessions'], ['At least one department', (workspace.departments || []).length > 0, 'departments'], ['At least one programme', (workspace.programmes || []).length > 0, 'programmes']].map(([label, done, target]) => <button key={label} onClick={() => setPage(target)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0', width: '100%', border: 0, borderBottom: '1px solid #EDF1F7', background: 'transparent', textAlign: 'left', cursor: 'pointer', color: '#263957' }}><CheckCircle2 color={done ? '#16A36A' : '#AAB5C5'} size={18}/><span style={{ flex: 1 }}>{label}</span><ArrowRight size={15}/></button>)}
+      </div>
+    </>;
+
+    if (page === 'profile') return <>
+      {heading('College profile', 'Maintain the official information for your institution.')}
+      <form style={workspaceStyles.card} onSubmit={saveProfile}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: '0 18px' }}>
+          {field('name', 'College name *')}
+          {field('legal_name', 'Legal name')}
+          {field('email', 'Institution email', 'email')}
+          {field('phone', 'Phone number')}
+          {field('website_url', 'Website')}
+          {field('rc_number', 'RC number')}
+          {field('motto', 'Institution motto')}
+          {field('provost_name', 'Provost / Rector name')}
+        </div>
+        {textarea('address', 'Address')}
+        {textarea('about_text', 'About the institution')}
+        {textarea('provost_message', 'Provost / Rector message')}
+        <button style={workspaceStyles.button} disabled={saving}><Save size={15}/>{saving ? 'Saving...' : 'Save profile'}</button>
+      </form>
+    </>;
+
+    if (page === 'sessions') return <>
+      {heading('Academic sessions', 'Create sessions and choose the institution’s active session.', <button style={workspaceStyles.button} onClick={() => startForm({ name: '', starts_on: '', ends_on: '' })}><Plus size={15}/> New session</button>)}
+      {form.name !== undefined && !editingId && <form style={{ ...workspaceStyles.card, marginBottom: 16 }} onSubmit={saveSession}>
+        <h3 style={{ marginTop: 0 }}>Create academic session</h3>
+        {field('name', 'Session name *', 'text', 'e.g. 2026/2027')}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 14 }}>{field('starts_on', 'Start date', 'date')}{field('ends_on', 'End date', 'date')}</div>
+        <button style={workspaceStyles.button} disabled={saving}><Save size={15}/> Create session</button> <button type="button" style={workspaceStyles.secondary} onClick={() => setForm({})}>Cancel</button>
+      </form>}
+      <div style={workspaceStyles.card}>{table(['Session', 'Start date', 'End date', 'Status', 'Action'], (workspace.sessions || []).map(s => <tr key={s.id}><td style={cell}><strong>{s.name}</strong></td><td style={cell}>{s.starts_on || '—'}</td><td style={cell}>{s.ends_on || '—'}</td><td style={cell}>{s.is_current ? <span style={{ color: '#12845A', fontWeight: 700 }}>Active session</span> : 'Not active'}</td><td style={cell}>{!s.is_current && <button style={smallAction} disabled={saving} onClick={() => callRpc('medrecord_college_admin_set_current_session', { p_college_id: collegeId, p_session_id: s.id }, `${s.name} is now the active session.`)}>Make active</button>}</td></tr>), 'No academic sessions have been created yet.')}</div>
+    </>;
+
+    if (page === 'departments') return <>
+      {heading('Departments', 'Organise your institution into academic departments.', <button style={workspaceStyles.button} onClick={() => startForm({ name: '', code: '', description: '', is_active: true })}><Plus size={15}/> Add department</button>)}
+      {form.name !== undefined && <form style={{ ...workspaceStyles.card, marginBottom: 16 }} onSubmit={saveDepartment}>
+        <h3 style={{ marginTop: 0 }}>{editingId ? 'Edit department' : 'New department'}</h3>
+        {field('name', 'Department name *')}{field('code', 'Department code *', 'text', 'e.g. CHN')}
+        {textarea('description', 'Description')}
+        {editingId && <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 15 }}><input type="checkbox" checked={form.is_active !== false} onChange={e => setField('is_active', e.target.checked)}/> Department is active</label>}
+        <button style={workspaceStyles.button} disabled={saving}><Save size={15}/> Save department</button> <button type="button" style={workspaceStyles.secondary} onClick={() => setForm({})}>Cancel</button>
+      </form>}
+      <div style={workspaceStyles.card}>{table(['Department', 'Code', 'Status', ''], (workspace.departments || []).map(d => <tr key={d.id}><td style={cell}><strong>{d.name}</strong><div style={{ color: '#718096', fontSize: 12 }}>{d.description || ''}</div></td><td style={cell}>{d.code}</td><td style={cell}>{d.is_active ? 'Active' : 'Inactive'}</td><td style={cell}><button style={smallAction} onClick={() => startForm({ ...d })}><Pencil size={13}/> Edit</button></td></tr>), 'No departments have been added yet.')}</div>
+    </>;
+
+    return <>
+      {heading('Programmes', 'Create and manage programmes under your departments.', <button style={workspaceStyles.button} onClick={() => startForm({ department_id: workspace.departments?.[0]?.id || '', name: '', code: '', award: '', duration_years: 2 })}><Plus size={15}/> Add programme</button>)}
+      {form.name !== undefined && <form style={{ ...workspaceStyles.card, marginBottom: 16 }} onSubmit={saveProgramme}>
+        <h3 style={{ marginTop: 0 }}>{editingId ? 'Edit programme' : 'New programme'}</h3>
+        <div style={fieldWrap}><label style={labelStyle}>Department *</label><select style={inputStyle} value={form.department_id || ''} onChange={e => setField('department_id', e.target.value)} required><option value="">Choose department</option>{workspace.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
+        {field('name', 'Programme name *')}{field('code', 'Programme code *')}{field('award', 'Award / qualification', 'text', 'e.g. ND, HND, Diploma')}
+        {field('duration_years', 'Duration (years)', 'number')}
+        {editingId && <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 15 }}><input type="checkbox" checked={form.is_active !== false} onChange={e => setField('is_active', e.target.checked)}/> Programme is active</label>}
+        <button style={workspaceStyles.button} disabled={saving}><Save size={15}/> Save programme</button> <button type="button" style={workspaceStyles.secondary} onClick={() => setForm({})}>Cancel</button>
+      </form>}
+      <div style={workspaceStyles.card}>{table(['Programme', 'Code', 'Department', 'Duration', 'Status', ''], (workspace.programmes || []).map(pr => <tr key={pr.id}><td style={cell}><strong>{pr.name}</strong><div style={{ color: '#718096', fontSize: 12 }}>{pr.award || ''}</div></td><td style={cell}>{pr.code}</td><td style={cell}>{departmentName(pr.department_id)}</td><td style={cell}>{pr.duration_years} years</td><td style={cell}>{pr.is_active ? 'Active' : 'Inactive'}</td><td style={cell}><button style={smallAction} onClick={() => startForm({ ...pr })}><Pencil size={13}/> Edit</button></td></tr>), 'No programmes have been added yet.')}</div>
+    </>;
+  };
+
+  return <div style={workspaceStyles.shell}>
+    <aside className="medrecord-college-sidebar" style={workspaceStyles.side}>
+      <Brand />
+      <div style={{ margin: '28px 0 8px', fontSize: 10, letterSpacing: 1.3, color: '#9FB4DE', fontWeight: 800 }}>COLLEGE WORKSPACE</div>
+      {navItems.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { setPage(item.id); setForm({}); setError(''); setNotice(''); }} style={{ ...workspaceStyles.nav, background: page === item.id ? '#fff' : 'transparent', color: page === item.id ? '#123477' : '#DCE7FF' }}><Icon size={17}/>{item.label}</button>; })}
+      <div style={{ marginTop: 'auto', paddingTop: 20, borderTop: '1px solid rgba(255,255,255,.18)' }}>
+        <div style={{ fontWeight: 700, fontSize: 13 }}>{college.name}</div><div style={{ color: '#B7C8E8', fontSize: 11, marginTop: 4, overflowWrap: 'anywhere' }}>{email}</div>
+        <button onClick={onSignOut} style={{ ...workspaceStyles.nav, marginTop: 14, background: 'rgba(255,255,255,.1)' }}><LogOut size={16}/> Sign out</button>
+      </div>
+    </aside>
+    <main style={workspaceStyles.main}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, gap: 12 }}>
+        <div><div style={{ color: '#718096', fontSize: 11, fontWeight: 800, letterSpacing: 1 }}>MEDRECORD / COLLEGE ADMINISTRATION</div><div style={{ fontWeight: 750, marginTop: 4 }}>{college.name}</div></div>
+        <span style={{ background: '#E6F7EF', color: '#12845A', borderRadius: 20, padding: '7px 11px', fontSize: 12, fontWeight: 750 }}>Administrator access active</span>
+      </div>
+      {error && <div style={{ padding: 13, borderRadius: 9, background: '#FFF0F0', color: '#A12B2B', marginBottom: 15, fontSize: 13 }}>{error}</div>}
+      {notice && <div style={{ padding: 13, borderRadius: 9, background: '#EAF8F0', color: '#176B45', marginBottom: 15, fontSize: 13 }}>{notice}</div>}
+      {pageContent()}
+      <div style={{ marginTop: 28, color: '#91A0B5', fontSize: 11 }}>MedRecord · Institutional administration</div>
+    </main>
+    <style>{`@media(max-width:760px){.medrecord-college-sidebar{width:auto!important;flex-direction:row!important;align-items:center;overflow-x:auto;padding:10px!important;gap:6px!important}.medrecord-college-sidebar .brand-lockup{min-width:150px}.medrecord-college-sidebar>div[style*="margin: 28px"]{display:none}.medrecord-college-sidebar button{white-space:nowrap;width:auto!important}.medrecord-college-sidebar>div[style*="margin-top: auto"]{margin-top:0!important;margin-left:auto;min-width:150px}.medrecord-college-sidebar>div[style*="margin-top: auto"]>div{display:none}.medrecord-college-sidebar>div[style*="margin-top: auto"] button{margin-top:0!important}.medrecord-college-sidebar button{font-size:12px!important;padding:9px!important}}`}</style>
+  </div>;
+}
+
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [checking, setChecking] = useState(true);
   const [adminState, setAdminState] = useState('checking');
   const [adminError, setAdminError] = useState('');
   const [collegeAdminAccess, setCollegeAdminAccess] = useState(false);
+  const [collegeId, setCollegeId] = useState(null);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [applicationMode, setApplicationMode] = useState(false);
 
@@ -1004,6 +1266,7 @@ export default function App() {
         setAdminError(error.message);
         setAdminState('error');
       } else if (data === true) {
+        setCollegeId(null);
         setCollegeAdminAccess(false);
         setAdminState('yes');
       } else {
@@ -1018,9 +1281,11 @@ export default function App() {
 
         if (!mounted) return;
         if (!membershipError && membership) {
+          setCollegeId(membership.college_id);
           setCollegeAdminAccess(true);
           setAdminState('college_admin');
         } else {
+          setCollegeId(null);
           setCollegeAdminAccess(false);
           setAdminState('no');
         }
@@ -1104,17 +1369,8 @@ export default function App() {
     );
   }
 
-  if (adminState === 'college_admin' && collegeAdminAccess) {
-    return (
-      <div className="access-screen">
-        <div className="access-card">
-          <Building2 size={36} />
-          <h2>College Administrator access confirmed</h2>
-          <p>Your account has been linked to a college successfully. The College Administrator workspace is still being built and is not available in this deployment yet.</p>
-          <button className="sign-in-button" onClick={handleSignOut}>Sign out</button>
-        </div>
-      </div>
-    );
+  if (adminState === 'college_admin' && collegeAdminAccess && collegeId) {
+    return <CollegeAdminWorkspace collegeId={collegeId} email={session.user.email} onSignOut={handleSignOut} />;
   }
 
   if (adminState !== 'yes') {
