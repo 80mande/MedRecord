@@ -3,7 +3,7 @@ import {
   Activity, ArrowRight, Building2, CheckCircle2,
   GraduationCap, LayoutDashboard, LockKeyhole, LogOut, Mail,
   ShieldCheck, Users, WalletCards, Plus, Search, RefreshCw,
-  Pencil, X, Save, Power, Phone, AlertCircle, CalendarDays, BookOpen, Building, Menu, ChevronDown
+  Pencil, X, Save, Power, Phone, AlertCircle, CalendarDays, BookOpen, Building, Menu, ChevronDown, UserPlus, GraduationCap as StudentCap, Eye, Filter
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 
@@ -989,13 +989,25 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({});
   const [editingId, setEditingId] = useState(null);
+  const [students, setStudents] = useState([]);
+  const [studentTotal, setStudentTotal] = useState(0);
+  const [studentLoading, setStudentLoading] = useState(false);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [studentDepartmentFilter, setStudentDepartmentFilter] = useState('');
+  const [studentStatusFilter, setStudentStatusFilter] = useState('');
+  const [studentOffset, setStudentOffset] = useState(0);
+  const [studentMode, setStudentMode] = useState('list');
+  const [studentForm, setStudentForm] = useState({});
+  const [selectedStudent, setSelectedStudent] = useState(null);
+  const studentPageSize = 25;
 
   const navItems = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'profile', label: 'College profile', icon: Building2 },
     { id: 'sessions', label: 'Academic sessions', icon: CalendarDays },
     { id: 'departments', label: 'Departments', icon: Building },
-    { id: 'programmes', label: 'Programmes', icon: BookOpen }
+    { id: 'programmes', label: 'Programmes', icon: BookOpen },
+    { id: 'students', label: 'Students', icon: StudentCap }
   ];
 
   async function loadWorkspace(showSpinner = true) {
@@ -1011,6 +1023,145 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
   }
 
   useEffect(() => { loadWorkspace(); }, [collegeId]);
+
+  async function loadStudents(nextOffset = studentOffset) {
+    setStudentLoading(true);
+    setError('');
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_list_students', {
+      p_college_id: collegeId,
+      p_search: studentSearch.trim() || null,
+      p_department_id: studentDepartmentFilter || null,
+      p_status: studentStatusFilter || null,
+      p_limit: studentPageSize,
+      p_offset: nextOffset
+    });
+    if (rpcError) {
+      setError(rpcError.message);
+    } else {
+      setStudents(data?.students || []);
+      setStudentTotal(Number(data?.total || 0));
+      setStudentOffset(nextOffset);
+    }
+    setStudentLoading(false);
+  }
+
+  useEffect(() => {
+    if (page === 'students') loadStudents(0);
+  }, [page, collegeId]);
+
+  function setStudentField(key, value) {
+    setStudentForm(current => ({ ...current, [key]: value }));
+  }
+
+  function startStudentRegistration() {
+    setSelectedStudent(null);
+    setStudentForm({
+      session_id: workspace?.sessions?.find(s => s.is_current)?.id || '',
+      department_id: workspace?.departments?.find(d => d.is_active)?.id || '',
+      programme_id: '',
+      current_level: 1,
+      first_name: '',
+      middle_name: '',
+      last_name: '',
+      email: '',
+      phone: '',
+      passport_path: ''
+    });
+    setStudentMode('register');
+    setError('');
+    setNotice('');
+  }
+
+  async function saveStudent(e) {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const args = {
+      p_college_id: collegeId,
+      p_first_name: studentForm.first_name,
+      p_middle_name: studentForm.middle_name || null,
+      p_last_name: studentForm.last_name,
+      p_email: studentForm.email || null,
+      p_phone: studentForm.phone || null,
+      p_passport_path: studentForm.passport_path || null
+    };
+    let rpcName;
+    if (studentMode === 'register') {
+      rpcName = 'medrecord_college_admin_register_student';
+      Object.assign(args, {
+        p_session_id: studentForm.session_id,
+        p_department_id: studentForm.department_id,
+        p_programme_id: studentForm.programme_id || null,
+        p_current_level: Number(studentForm.current_level || 1)
+      });
+    } else {
+      rpcName = 'medrecord_college_admin_update_student';
+      args.p_student_id = selectedStudent.id;
+    }
+    const { data, error: rpcError } = await supabase.rpc(rpcName, args);
+    if (rpcError) {
+      setError(rpcError.message);
+      setSaving(false);
+      return;
+    }
+    setNotice(studentMode === 'register'
+      ? `Student registered successfully. Matriculation number: ${data?.matric_number || 'generated'}.`
+      : 'Student biodata updated successfully.');
+    setStudentMode('list');
+    setSelectedStudent(null);
+    setStudentForm({});
+    await loadStudents(0);
+    setSaving(false);
+  }
+
+  async function openStudent(student) {
+    setStudentLoading(true);
+    setError('');
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_get_student', {
+      p_college_id: collegeId,
+      p_student_id: student.id
+    });
+    setStudentLoading(false);
+    if (rpcError) {
+      setError(rpcError.message);
+      return;
+    }
+    setSelectedStudent(data);
+    setStudentForm({
+      first_name: data.first_name || '',
+      middle_name: data.middle_name || '',
+      last_name: data.last_name || '',
+      email: data.email || '',
+      phone: data.phone || '',
+      passport_path: data.passport_path || ''
+    });
+    setStudentMode('view');
+  }
+
+  async function changeStudentStatus(student, status) {
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const { error: rpcError } = await supabase.rpc('medrecord_college_admin_update_student_status', {
+      p_college_id: collegeId,
+      p_student_id: student.id,
+      p_status: status
+    });
+    if (rpcError) setError(rpcError.message);
+    else {
+      setNotice(`Student status changed to ${status}.`);
+      await loadStudents(studentOffset);
+      if (selectedStudent?.id === student.id) {
+        const { data } = await supabase.rpc('medrecord_college_admin_get_student', {
+          p_college_id: collegeId, p_student_id: student.id
+        });
+        if (data) setSelectedStudent(data);
+      }
+    }
+    setSaving(false);
+  }
+
   useEffect(() => {
     if (page === 'profile' && workspace?.college) setForm(current => Object.keys(current).length ? current : { ...workspace.college });
   }, [page, workspace]);
@@ -1188,6 +1339,92 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
         <button style={workspaceStyles.button} disabled={saving}><Save size={15}/> Save department</button> <button type="button" style={workspaceStyles.secondary} onClick={() => setForm({})}>Cancel</button>
       </form>}
       <div style={workspaceStyles.card}>{table(['Department', 'Code', 'Status', ''], (workspace.departments || []).map(d => <tr key={d.id}><td style={cell}><strong>{d.name}</strong><div style={{ color: '#718096', fontSize: 12 }}>{d.description || ''}</div></td><td style={cell}>{d.code}</td><td style={cell}>{d.is_active ? 'Active' : 'Inactive'}</td><td style={cell}><button style={smallAction} onClick={() => startForm({ ...d })}><Pencil size={13}/> Edit</button></td></tr>), 'No departments have been added yet.')}</div>
+    </>;
+
+    if (page === 'students') return <>
+      {heading('Student management', 'Register students directly and manage your college student records.',
+        <button style={workspaceStyles.button} onClick={startStudentRegistration}><UserPlus size={15}/> Register student</button>)}
+
+      {studentMode === 'register' || studentMode === 'edit' ? (
+        <form style={workspaceStyles.card} onSubmit={saveStudent}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+            <h3 style={{ margin: 0 }}>{studentMode === 'register' ? 'Register a student' : 'Edit student biodata'}</h3>
+            <button type="button" style={smallAction} onClick={() => { setStudentMode('list'); setStudentForm({}); }}> <X size={14}/> Close</button>
+          </div>
+          {studentMode === 'register' && <div style={{ padding: 12, borderRadius: 9, background: '#EEF4FF', color: '#23477F', fontSize: 13, marginBottom: 16 }}>
+            This registration does not require an admission application. A matriculation number will be generated automatically.
+          </div>}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: '0 16px' }}>
+            <div style={fieldWrap}><label style={labelStyle}>First name *</label><input required style={inputStyle} value={studentForm.first_name || ''} onChange={e => setStudentField('first_name', e.target.value)}/></div>
+            <div style={fieldWrap}><label style={labelStyle}>Middle name</label><input style={inputStyle} value={studentForm.middle_name || ''} onChange={e => setStudentField('middle_name', e.target.value)}/></div>
+            <div style={fieldWrap}><label style={labelStyle}>Last name *</label><input required style={inputStyle} value={studentForm.last_name || ''} onChange={e => setStudentField('last_name', e.target.value)}/></div>
+            <div style={fieldWrap}><label style={labelStyle}>Email address</label><input type="email" style={inputStyle} value={studentForm.email || ''} onChange={e => setStudentField('email', e.target.value)}/></div>
+            <div style={fieldWrap}><label style={labelStyle}>Phone number</label><input style={inputStyle} value={studentForm.phone || ''} onChange={e => setStudentField('phone', e.target.value)}/></div>
+          </div>
+          {studentMode === 'register' && <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: '0 16px' }}>
+              <div style={fieldWrap}><label style={labelStyle}>Academic session *</label><select required style={inputStyle} value={studentForm.session_id || ''} onChange={e => setStudentField('session_id', e.target.value)}><option value="">Choose session</option>{(workspace.sessions || []).map(x => <option key={x.id} value={x.id}>{x.name}{x.is_current ? ' (Current)' : ''}</option>)}</select></div>
+              <div style={fieldWrap}><label style={labelStyle}>Department *</label><select required style={inputStyle} value={studentForm.department_id || ''} onChange={e => { setStudentField('department_id', e.target.value); setStudentField('programme_id', ''); }}><option value="">Choose department</option>{(workspace.departments || []).filter(x => x.is_active).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+              <div style={fieldWrap}><label style={labelStyle}>Programme</label><select style={inputStyle} value={studentForm.programme_id || ''} onChange={e => setStudentField('programme_id', e.target.value)}><option value="">No programme selected</option>{(workspace.programmes || []).filter(x => x.is_active && x.department_id === studentForm.department_id).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+              <div style={fieldWrap}><label style={labelStyle}>Current level *</label><select required style={inputStyle} value={studentForm.current_level || 1} onChange={e => setStudentField('current_level', Number(e.target.value))}>{[1,2,3,4,5,6].map(x => <option key={x} value={x}>Level {x}</option>)}</select></div>
+            </div>
+          </>}
+          <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}>
+            <button style={workspaceStyles.button} disabled={saving}><Save size={15}/>{saving ? 'Saving...' : studentMode === 'register' ? 'Register student' : 'Save changes'}</button>
+            <button type="button" style={workspaceStyles.secondary} onClick={() => { setStudentMode('list'); setStudentForm({}); }}>Cancel</button>
+          </div>
+        </form>
+      ) : studentMode === 'view' && selectedStudent ? (
+        <div style={workspaceStyles.card}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div><h3 style={{ margin: 0 }}>{[selectedStudent.first_name, selectedStudent.middle_name, selectedStudent.last_name].filter(Boolean).join(' ')}</h3><div style={{ color: '#1746A2', fontWeight: 800, marginTop: 5 }}>{selectedStudent.matric_number}</div></div>
+            <div style={{ display: 'flex', gap: 8 }}><button style={smallAction} onClick={() => setStudentMode('edit')}><Pencil size={13}/> Edit biodata</button><button style={smallAction} onClick={() => { setStudentMode('list'); setSelectedStudent(null); }}><X size={13}/> Close</button></div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 14, marginTop: 20 }}>
+            {[
+              ['Email', selectedStudent.email || '—'], ['Phone', selectedStudent.phone || '—'],
+              ['Academic session', (workspace.sessions || []).find(x => x.id === selectedStudent.session_admitted_id)?.name || '—'],
+              ['Department', departmentName(selectedStudent.department_id)],
+              ['Programme', (workspace.programmes || []).find(x => x.id === selectedStudent.programme_id)?.name || '—'],
+              ['Current level', `Level ${selectedStudent.current_level}`],
+              ['Registration route', selectedStudent.admission_id ? 'Admission' : 'Direct registration'],
+              ['Status', selectedStudent.status]
+            ].map(([label, value]) => <div key={label}><div style={{ color: '#718096', fontSize: 12 }}>{label}</div><div style={{ fontWeight: 700, marginTop: 4 }}>{value}</div></div>)}
+          </div>
+          <div style={{ borderTop: '1px solid #E5EAF3', marginTop: 20, paddingTop: 16, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <label style={{ fontSize: 13, fontWeight: 700 }}>Change status</label>
+            <select style={{ ...inputStyle, width: 190 }} value={selectedStudent.status} disabled={saving} onChange={e => changeStudentStatus(selectedStudent, e.target.value)}>
+              {['active','deferred','withdrawn','graduated','suspended'].map(x => <option key={x} value={x}>{x[0].toUpperCase()+x.slice(1)}</option>)}
+            </select>
+          </div>
+        </div>
+      ) : <>
+        <div style={{ ...workspaceStyles.card, marginBottom: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 10 }}>
+            <input style={inputStyle} value={studentSearch} onChange={e => setStudentSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') loadStudents(0); }} placeholder="Search name, matric number, email or phone"/>
+            <select style={inputStyle} value={studentDepartmentFilter} onChange={e => setStudentDepartmentFilter(e.target.value)}><option value="">All departments</option>{(workspace.departments || []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+            <select style={inputStyle} value={studentStatusFilter} onChange={e => setStudentStatusFilter(e.target.value)}><option value="">All statuses</option>{['active','deferred','withdrawn','graduated','suspended'].map(x => <option key={x} value={x}>{x[0].toUpperCase()+x.slice(1)}</option>)}</select>
+            <button style={workspaceStyles.button} onClick={() => loadStudents(0)} disabled={studentLoading}><Filter size={15}/> Apply filters</button>
+          </div>
+        </div>
+        <div style={workspaceStyles.card}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10 }}><h3 style={{ margin: 0 }}>Student directory</h3><span style={{ color: '#718096', fontSize: 13 }}>{studentTotal} student{studentTotal === 1 ? '' : 's'}</span></div>
+          {studentLoading ? <div style={{ padding: 28, textAlign: 'center', color: '#718096' }}>Loading student records...</div> :
+            table(['Student', 'Matric number', 'Department', 'Level', 'Status', ''], students.map(st => <tr key={st.id}>
+              <td style={cell}><strong>{[st.first_name, st.middle_name, st.last_name].filter(Boolean).join(' ')}</strong><div style={{ color: '#718096', fontSize: 12 }}>{st.email || st.phone || ''}</div></td>
+              <td style={cell}><strong>{st.matric_number}</strong></td>
+              <td style={cell}>{departmentName(st.department_id)}</td>
+              <td style={cell}>Level {st.current_level}</td>
+              <td style={cell}><span style={{ textTransform: 'capitalize' }}>{st.status}</span></td>
+              <td style={cell}><button style={smallAction} onClick={() => openStudent(st)}><Eye size={13}/> View</button></td>
+            </tr>), 'No students found. Register a student to get started.')}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, gap: 10 }}>
+            <button style={smallAction} disabled={studentOffset === 0 || studentLoading} onClick={() => loadStudents(Math.max(0, studentOffset-studentPageSize))}>Previous</button>
+            <span style={{ fontSize: 12, color: '#718096' }}>Showing {studentTotal ? studentOffset+1 : 0}–{Math.min(studentOffset+studentPageSize,studentTotal)} of {studentTotal}</span>
+            <button style={smallAction} disabled={studentOffset+studentPageSize >= studentTotal || studentLoading} onClick={() => loadStudents(studentOffset+studentPageSize)}>Next</button>
+          </div>
+        </div>
+      </>}
     </>;
 
     return <>
