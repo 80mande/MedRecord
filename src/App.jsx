@@ -1065,7 +1065,10 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
       last_name: '',
       email: '',
       phone: '',
-      passport_path: ''
+      passport_path: '',
+      date_of_birth: '',
+      sex: '',
+      address: ''
     });
     setStudentMode('register');
     setError('');
@@ -1084,7 +1087,10 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
       p_last_name: studentForm.last_name,
       p_email: studentForm.email || null,
       p_phone: studentForm.phone || null,
-      p_passport_path: studentForm.passport_path || null
+      p_passport_path: studentForm.passport_path || null,
+      p_date_of_birth: studentForm.date_of_birth || null,
+      p_sex: studentForm.sex || null,
+      p_address: studentForm.address || null
     };
     let rpcName;
     if (studentMode === 'register') {
@@ -1134,7 +1140,10 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
       last_name: data.last_name || '',
       email: data.email || '',
       phone: data.phone || '',
-      passport_path: data.passport_path || ''
+      passport_path: data.passport_path || '',
+      date_of_birth: data.date_of_birth || '',
+      sex: data.sex || '',
+      address: data.address || ''
     });
     setStudentMode('view');
   }
@@ -1360,7 +1369,10 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
             <div style={fieldWrap}><label style={labelStyle}>Last name *</label><input required style={inputStyle} value={studentForm.last_name || ''} onChange={e => setStudentField('last_name', e.target.value)}/></div>
             <div style={fieldWrap}><label style={labelStyle}>Email address</label><input type="email" style={inputStyle} value={studentForm.email || ''} onChange={e => setStudentField('email', e.target.value)}/></div>
             <div style={fieldWrap}><label style={labelStyle}>Phone number</label><input style={inputStyle} value={studentForm.phone || ''} onChange={e => setStudentField('phone', e.target.value)}/></div>
+            <div style={fieldWrap}><label style={labelStyle}>Date of birth</label><input type="date" style={inputStyle} value={studentForm.date_of_birth || ''} onChange={e => setStudentField('date_of_birth', e.target.value)}/></div>
+            <div style={fieldWrap}><label style={labelStyle}>Sex</label><select style={inputStyle} value={studentForm.sex || ''} onChange={e => setStudentField('sex', e.target.value)}><option value="">Select sex</option><option value="Male">Male</option><option value="Female">Female</option></select></div>
           </div>
+          <div style={fieldWrap}><label style={labelStyle}>Residential address</label><textarea rows={3} style={{ ...inputStyle, resize: 'vertical' }} value={studentForm.address || ''} onChange={e => setStudentField('address', e.target.value)} placeholder="Enter student's residential address"/></div>
           {studentMode === 'register' && <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: '0 16px' }}>
               <div style={fieldWrap}><label style={labelStyle}>Academic session *</label><select required style={inputStyle} value={studentForm.session_id || ''} onChange={e => setStudentField('session_id', e.target.value)}><option value="">Choose session</option>{(workspace.sessions || []).map(x => <option key={x.id} value={x.id}>{x.name}{x.is_current ? ' (Current)' : ''}</option>)}</select></div>
@@ -1383,6 +1395,8 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 14, marginTop: 20 }}>
             {[
               ['Email', selectedStudent.email || '—'], ['Phone', selectedStudent.phone || '—'],
+              ['Date of birth', selectedStudent.date_of_birth || '—'], ['Sex', selectedStudent.sex || '—'],
+              ['Residential address', selectedStudent.address || '—'],
               ['Academic session', (workspace.sessions || []).find(x => x.id === selectedStudent.session_admitted_id)?.name || '—'],
               ['Department', departmentName(selectedStudent.department_id)],
               ['Programme', (workspace.programmes || []).find(x => x.id === selectedStudent.programme_id)?.name || '—'],
