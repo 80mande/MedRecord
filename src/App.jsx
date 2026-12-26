@@ -999,6 +999,9 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
   const [studentMode, setStudentMode] = useState('list');
   const [studentForm, setStudentForm] = useState({});
   const [selectedStudent, setSelectedStudent] = useState(null);
+  const [studentDocuments, setStudentDocuments] = useState([]);
+  const [documentFiles, setDocumentFiles] = useState({ passport: null, olevel: null, other: [] });
+  const [documentBusy, setDocumentBusy] = useState(false);
   const studentPageSize = 25;
 
   const navItems = [
@@ -1070,9 +1073,126 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
       sex: '',
       address: ''
     });
+    setDocumentFiles({ passport: null, olevel: null, other: [] });
+    setStudentDocuments([]);
     setStudentMode('register');
     setError('');
     setNotice('');
+  }
+
+  async function loadStudentDocuments(studentId) {
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_list_student_documents', {
+      p_college_id: collegeId,
+      p_student_id: studentId
+    });
+    if (rpcError) {
+      setError(rpcError.message);
+      return;
+    }
+    const docs = data?.documents || [];
+    const withLinks = await Promise.all(docs.map(async doc => {
+      const { data: signed, error: signedError } = await supabase.storage
+        .from('student-private-documents')
+        .createSignedUrl(doc.storage_path, 300);
+      return { ...doc, signedUrl: signedError ? null : signed?.signedUrl || null,
+        signedUrlError: signedError?.message || '' };
+    }));
+    setStudentDocuments(withLinks);
+  }
+
+  async function uploadStudentDocument(studentId, documentType, file) {
+    if (!file) return { ok: true };
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowed.includes(file.type)) return { ok: false, error: `${file.name}: unsupported file format.` };
+    if (file.size <= 0 || file.size > 10485760) return { ok: false, error: `${file.name}: file must be between 1 byte and 10 MB.` };
+    const safeName = file.name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(-100) || 'document';
+    const storagePath = `${collegeId}/${studentId}/${documentType}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}-${safeName}`;
+    const { error: uploadError } = await supabase.storage
+      .from('student-private-documents')
+      .upload(storagePath, file, { contentType: file.type, upsert: false });
+    if (uploadError) return { ok: false, error: `${file.name}: ${uploadError.message}` };
+
+    const { data, error: registerError } = await supabase.rpc('medrecord_college_admin_register_student_document', {
+      p_college_id: collegeId,
+      p_student_id: studentId,
+      p_document_type: documentType,
+      p_file_name: file.name,
+      p_storage_path: storagePath,
+      p_mime_type: file.type,
+      p_file_size: file.size
+    });
+    if (registerError) {
+      await supabase.storage.from('student-private-documents').remove([storagePath]);
+      return { ok: false, error: `${file.name}: ${registerError.message}` };
+    }
+    const previousPath = data?.previous_storage_path;
+    if (previousPath) {
+      const { error: cleanupError } = await supabase.storage.from('student-private-documents').remove([previousPath]);
+      if (cleanupError) return { ok: true, warning: `New ${documentType} saved, but the previous file could not be removed: ${cleanupError.message}` };
+    }
+    return { ok: true };
+  }
+
+  async function uploadPendingStudentDocuments(studentId) {
+    const tasks = [];
+    if (documentFiles.passport) tasks.push(['passport', documentFiles.passport]);
+    if (documentFiles.olevel) tasks.push(['olevel', documentFiles.olevel]);
+    (documentFiles.other || []).forEach(file => tasks.push(['other', file]));
+    const failures = [];
+    const warnings = [];
+    for (const [type, file] of tasks) {
+      const result = await uploadStudentDocument(studentId, type, file);
+      if (!result.ok) failures.push(result.error);
+      if (result.warning) warnings.push(result.warning);
+    }
+    setDocumentFiles({ passport: null, olevel: null, other: [] });
+    return { failures, warnings };
+  }
+
+  async function deleteStudentDocument(doc) {
+    if (!window.confirm(`Delete ${doc.file_name}? This cannot be undone.`)) return;
+    setDocumentBusy(true);
+    setError('');
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_delete_student_document', {
+      p_college_id: collegeId,
+      p_student_id: selectedStudent.id,
+      p_document_id: doc.id
+    });
+    if (rpcError) {
+      setError(rpcError.message);
+      setDocumentBusy(false);
+      return;
+    }
+    const { error: storageError } = await supabase.storage.from('student-private-documents').remove([data.storage_path]);
+    if (storageError) setError(`Document record deleted, but the stored file could not be removed: ${storageError.message}`);
+    await loadStudentDocuments(selectedStudent.id);
+    const { data: refreshedStudent } = await supabase.rpc('medrecord_college_admin_get_student', {
+      p_college_id: collegeId, p_student_id: selectedStudent.id
+    });
+    if (refreshedStudent) setSelectedStudent(refreshedStudent);
+    setDocumentBusy(false);
+  }
+
+  async function uploadFromStudentProfile(documentType, files) {
+    const selectedFiles = Array.from(files || []);
+    if (!selectedFiles.length || !selectedStudent) return;
+    setDocumentBusy(true);
+    setError('');
+    const failures = [];
+    const warnings = [];
+    for (const file of selectedFiles) {
+      const result = await uploadStudentDocument(selectedStudent.id, documentType, file);
+      if (!result.ok) failures.push(result.error);
+      if (result.warning) warnings.push(result.warning);
+    }
+    if (failures.length) setError(failures.join(' '));
+    if (warnings.length) setNotice(warnings.join(' '));
+    await loadStudentDocuments(selectedStudent.id);
+    const { data: refreshedStudent } = await supabase.rpc('medrecord_college_admin_get_student', {
+      p_college_id: collegeId, p_student_id: selectedStudent.id
+    });
+    if (refreshedStudent) setSelectedStudent(refreshedStudent);
+    setDocumentBusy(false);
   }
 
   async function saveStudent(e) {
@@ -1111,9 +1231,12 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
       setSaving(false);
       return;
     }
-    setNotice(studentMode === 'register'
+    const documentResult = await uploadPendingStudentDocuments(data?.id || selectedStudent?.id);
+    const baseNotice = studentMode === 'register'
       ? `Student registered successfully. Matriculation number: ${data?.matric_number || 'generated'}.`
-      : 'Student biodata updated successfully.');
+      : 'Student biodata updated successfully.';
+    setNotice([baseNotice, ...documentResult.warnings].join(' '));
+    if (documentResult.failures.length) setError(`Student details were saved, but some documents were not uploaded: ${documentResult.failures.join(' ')}`);
     setStudentMode('list');
     setSelectedStudent(null);
     setStudentForm({});
@@ -1145,7 +1268,10 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
       sex: data.sex || '',
       address: data.address || ''
     });
+    setDocumentFiles({ passport: null, olevel: null, other: [] });
+    setStudentDocuments([]);
     setStudentMode('view');
+    await loadStudentDocuments(student.id);
   }
 
   async function changeStudentStatus(student, status) {
@@ -1373,6 +1499,15 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
             <div style={fieldWrap}><label style={labelStyle}>Sex</label><select style={inputStyle} value={studentForm.sex || ''} onChange={e => setStudentField('sex', e.target.value)}><option value="">Select sex</option><option value="Male">Male</option><option value="Female">Female</option></select></div>
           </div>
           <div style={fieldWrap}><label style={labelStyle}>Residential address</label><textarea rows={3} style={{ ...inputStyle, resize: 'vertical' }} value={studentForm.address || ''} onChange={e => setStudentField('address', e.target.value)} placeholder="Enter student's residential address"/></div>
+          <div style={{ borderTop: '1px solid #E5EAF3', marginTop: 16, paddingTop: 16 }}>
+            <h4 style={{ margin: '0 0 10px' }}>Student documents (optional)</h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 12 }}>
+              <div style={fieldWrap}><label style={labelStyle}>Passport photograph</label><input type="file" accept="image/jpeg,image/png,image/webp" style={inputStyle} onChange={e => setDocumentFiles(current => ({ ...current, passport: e.target.files?.[0] || null }))}/><small style={{ color: '#718096' }}>{documentFiles.passport?.name || 'JPG, PNG or WebP · max 10 MB'}</small></div>
+              <div style={fieldWrap}><label style={labelStyle}>O’Level document</label><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" style={inputStyle} onChange={e => setDocumentFiles(current => ({ ...current, olevel: e.target.files?.[0] || null }))}/><small style={{ color: '#718096' }}>{documentFiles.olevel?.name || 'Image or PDF · max 10 MB'}</small></div>
+              <div style={fieldWrap}><label style={labelStyle}>Other supporting documents</label><input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" style={inputStyle} onChange={e => setDocumentFiles(current => ({ ...current, other: Array.from(e.target.files || []) }))}/><small style={{ color: '#718096' }}>{documentFiles.other?.length ? `${documentFiles.other.length} file(s) selected` : 'Multiple images or PDFs · max 10 MB each'}</small></div>
+            </div>
+            <small style={{ color: '#718096' }}>Files upload after the student record is saved. Existing documents are replaced only after the new file is registered successfully.</small>
+          </div>
           {studentMode === 'register' && <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: '0 16px' }}>
               <div style={fieldWrap}><label style={labelStyle}>Academic session *</label><select required style={inputStyle} value={studentForm.session_id || ''} onChange={e => setStudentField('session_id', e.target.value)}><option value="">Choose session</option>{(workspace.sessions || []).map(x => <option key={x.id} value={x.id}>{x.name}{x.is_current ? ' (Current)' : ''}</option>)}</select></div>
@@ -1404,6 +1539,20 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
               ['Registration route', selectedStudent.admission_id ? 'Admission' : 'Direct registration'],
               ['Status', selectedStudent.status]
             ].map(([label, value]) => <div key={label}><div style={{ color: '#718096', fontSize: 12 }}>{label}</div><div style={{ fontWeight: 700, marginTop: 4 }}>{value}</div></div>)}
+          </div>
+          <div style={{ borderTop: '1px solid #E5EAF3', marginTop: 20, paddingTop: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><h3 style={{ margin: 0 }}>Private student documents</h3><span style={{ color: '#718096', fontSize: 12 }}>College-restricted access</span></div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 10, marginTop: 12 }}>
+              {[
+                ['passport', 'Upload / replace passport'],
+                ['olevel', 'Upload / replace O’Level document'],
+                ['other', 'Add supporting documents']
+              ].map(([type, title]) => <label key={type} style={{ ...fieldWrap, padding: 10, border: '1px solid #E5EAF3', borderRadius: 9 }}><span style={labelStyle}>{title}</span><input type="file" multiple={type === 'other'} accept={type === 'passport' ? 'image/jpeg,image/png,image/webp' : 'image/jpeg,image/png,image/webp,application/pdf'} disabled={documentBusy} onChange={e => { uploadFromStudentProfile(type, e.target.files); e.target.value = ''; }}/></label>)}
+            </div>
+            {documentBusy && <div style={{ color: '#718096', fontSize: 13, marginTop: 10 }}>Processing document...</div>}
+            <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
+              {studentDocuments.length === 0 ? <div style={{ color: '#718096', fontSize: 13 }}>No documents have been uploaded for this student.</div> : studentDocuments.map(doc => <div key={doc.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: 10, border: '1px solid #E5EAF3', borderRadius: 8, flexWrap: 'wrap' }}><div><strong style={{ fontSize: 13 }}>{doc.file_name}</strong><div style={{ color: '#718096', fontSize: 11, textTransform: 'capitalize' }}>{doc.document_type} · {Math.max(1, Math.round(Number(doc.file_size || 0) / 1024))} KB</div></div><div style={{ display: 'flex', gap: 7 }}>{doc.signedUrl ? <a href={doc.signedUrl} target="_blank" rel="noreferrer" style={smallAction}>View</a> : <span style={{ color: '#A12B2B', fontSize: 12 }}>Link unavailable</span>}<button type="button" style={smallAction} disabled={documentBusy} onClick={() => deleteStudentDocument(doc)}><X size={13}/> Delete</button></div></div>)}
+            </div>
           </div>
           <div style={{ borderTop: '1px solid #E5EAF3', marginTop: 20, paddingTop: 16, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <label style={{ fontSize: 13, fontWeight: 700 }}>Change status</label>
