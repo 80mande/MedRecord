@@ -969,6 +969,59 @@ function AdminHome({ email, onSignOut }) {
 }
 
 
+const MEDRECORD_STUDENT_DRAFT_DB = 'medrecord-student-drafts-v1';
+const MEDRECORD_STUDENT_DRAFT_STORE = 'drafts';
+
+function openStudentDraftDatabase() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) return reject(new Error('This browser does not support local draft storage.'));
+    const request = window.indexedDB.open(MEDRECORD_STUDENT_DRAFT_DB, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(MEDRECORD_STUDENT_DRAFT_STORE)) db.createObjectStore(MEDRECORD_STUDENT_DRAFT_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Could not open local draft storage.'));
+  });
+}
+
+async function saveStudentDraftLocally(key, draft) {
+  const db = await openStudentDraftDatabase();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(MEDRECORD_STUDENT_DRAFT_STORE, 'readwrite');
+      tx.objectStore(MEDRECORD_STUDENT_DRAFT_STORE).put(draft, key);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('Could not save the student draft.'));
+      tx.onabort = () => reject(tx.error || new Error('Student draft save was interrupted.'));
+    });
+  } finally { db.close(); }
+}
+
+async function readStudentDraftLocally(key) {
+  const db = await openStudentDraftDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(MEDRECORD_STUDENT_DRAFT_STORE, 'readonly');
+      const request = tx.objectStore(MEDRECORD_STUDENT_DRAFT_STORE).get(key);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error('Could not read the saved student draft.'));
+    });
+  } finally { db.close(); }
+}
+
+async function clearStudentDraftLocally(key) {
+  const db = await openStudentDraftDatabase();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(MEDRECORD_STUDENT_DRAFT_STORE, 'readwrite');
+      tx.objectStore(MEDRECORD_STUDENT_DRAFT_STORE).delete(key);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('Could not clear the saved student draft.'));
+    });
+  } finally { db.close(); }
+}
+
 const workspaceStyles = {
   shell: { minHeight: '100vh', display: 'flex', background: '#F4F7FC', color: '#14213D', fontFamily: 'inherit' },
   side: { width: 248, background: '#102B63', color: '#fff', padding: 22, display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 },
@@ -1003,6 +1056,64 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
   const [documentFiles, setDocumentFiles] = useState({ passport: null, olevel: null, other: [] });
   const [documentBusy, setDocumentBusy] = useState(false);
   const studentPageSize = 25;
+  const [studentDraftReady, setStudentDraftReady] = useState(false);
+  const studentDraftKey = `college:${collegeId}:user:${String(email || '').toLowerCase()}:student-work`;
+  async function signOutAndClearStudentDraft() {
+    await clearStudentDraftLocally(studentDraftKey).catch(() => {});
+    onSignOut();
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    setStudentDraftReady(false);
+    (async () => {
+      try {
+        const draft = await readStudentDraftLocally(studentDraftKey);
+        if (cancelled) return;
+        if (draft && draft.updatedAt && Date.now() - draft.updatedAt < 7 * 24 * 60 * 60 * 1000) {
+          setPage(draft.page || 'overview');
+          setStudentMode(draft.studentMode || 'list');
+          setStudentForm(draft.studentForm || {});
+          setSelectedStudent(draft.selectedStudent || null);
+          setDocumentFiles(draft.documentFiles || { passport: null, olevel: null, other: [] });
+          setStudentSearch(draft.studentSearch || '');
+          setStudentDepartmentFilter(draft.studentDepartmentFilter || '');
+          setStudentStatusFilter(draft.studentStatusFilter || '');
+          setStudentOffset(Number(draft.studentOffset || 0));
+          if (draft.page === 'students' && draft.studentMode && draft.studentMode !== 'list') {
+            setNotice('Your unfinished student work has been restored from this device.');
+          }
+        }
+      } catch (draftError) {
+        console.warn('Student draft recovery is unavailable:', draftError);
+      } finally {
+        if (!cancelled) setStudentDraftReady(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [studentDraftKey]);
+
+  useEffect(() => {
+    if (!studentDraftReady) return;
+    const draft = {
+      page, studentMode, studentForm, selectedStudent, documentFiles,
+      studentSearch, studentDepartmentFilter, studentStatusFilter, studentOffset,
+      updatedAt: Date.now()
+    };
+    const timeout = window.setTimeout(() => {
+      saveStudentDraftLocally(studentDraftKey, draft).catch(err =>
+        console.warn('Could not preserve student work on this device:', err)
+      );
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [studentDraftReady, studentDraftKey, page, studentMode, studentForm, selectedStudent,
+      documentFiles, studentSearch, studentDepartmentFilter, studentStatusFilter, studentOffset]);
+
+  useEffect(() => {
+    if (studentDraftReady && page === 'students' && studentMode === 'view' && selectedStudent?.id) {
+      loadStudentDocuments(selectedStudent.id);
+    }
+  }, [studentDraftReady, page, studentMode, selectedStudent?.id]);
 
   const navItems = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -1054,6 +1165,18 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
 
   function setStudentField(key, value) {
     setStudentForm(current => ({ ...current, [key]: value }));
+  }
+
+  function setStudentDocumentFile(type, fileList) {
+    const files = Array.from(fileList || []);
+    const nextFiles = { ...documentFiles, [type]: type === 'other' ? files : (files[0] || null) };
+    setDocumentFiles(nextFiles);
+    // Persist a selected File immediately; the normal draft effect is intentionally debounced.
+    saveStudentDraftLocally(studentDraftKey, {
+      page, studentMode, studentForm, selectedStudent, documentFiles: nextFiles,
+      studentSearch, studentDepartmentFilter, studentStatusFilter, studentOffset,
+      updatedAt: Date.now()
+    }).catch(err => console.warn('Could not preserve the selected student document:', err));
   }
 
   function startStudentRegistration() {
@@ -1240,6 +1363,7 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
     setStudentMode('list');
     setSelectedStudent(null);
     setStudentForm({});
+    await clearStudentDraftLocally(studentDraftKey).catch(err => console.warn('Could not clear completed student draft:', err));
     await loadStudents(0);
     setSaving(false);
   }
@@ -1271,7 +1395,6 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
     setDocumentFiles({ passport: null, olevel: null, other: [] });
     setStudentDocuments([]);
     setStudentMode('view');
-    await loadStudentDocuments(student.id);
   }
 
   async function changeStudentStatus(student, status) {
@@ -1366,7 +1489,7 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
   const smallAction = { ...workspaceStyles.secondary, padding: '7px 10px', fontSize: 12 };
 
   if (loading && !workspace) return <div className="loading-screen"><Brand /><p>Loading your college workspace...</p></div>;
-  if (!workspace) return <div className="access-screen"><div className="access-card"><AlertCircle size={32}/><h2>Workspace unavailable</h2><p>{error || 'We could not load your college information.'}</p><button className="sign-in-button" onClick={() => loadWorkspace()}>Try again</button><button className="forgot-link" onClick={onSignOut}>Sign out</button></div></div>;
+  if (!workspace) return <div className="access-screen"><div className="access-card"><AlertCircle size={32}/><h2>Workspace unavailable</h2><p>{error || 'We could not load your college information.'}</p><button className="sign-in-button" onClick={() => loadWorkspace()}>Try again</button><button className="forgot-link" onClick={signOutAndClearStudentDraft}>Sign out</button></div></div>;
 
   const college = workspace.college;
   const counts = workspace.counts || {};
@@ -1484,7 +1607,7 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
         <form style={workspaceStyles.card} onSubmit={saveStudent}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 16 }}>
             <h3 style={{ margin: 0 }}>{studentMode === 'register' ? 'Register a student' : 'Edit student biodata'}</h3>
-            <button type="button" style={smallAction} onClick={() => { setStudentMode('list'); setStudentForm({}); }}> <X size={14}/> Close</button>
+            <button type="button" style={smallAction} onClick={() => { setStudentMode('list'); setStudentForm({}); setDocumentFiles({ passport: null, olevel: null, other: [] }); clearStudentDraftLocally(studentDraftKey).catch(() => {}); }}> <X size={14}/> Close</button>
           </div>
           {studentMode === 'register' && <div style={{ padding: 12, borderRadius: 9, background: '#EEF4FF', color: '#23477F', fontSize: 13, marginBottom: 16 }}>
             This registration does not require an admission application. A matriculation number will be generated automatically.
@@ -1502,9 +1625,9 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
           <div style={{ borderTop: '1px solid #E5EAF3', marginTop: 16, paddingTop: 16 }}>
             <h4 style={{ margin: '0 0 10px' }}>Student documents (optional)</h4>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 12 }}>
-              <div style={fieldWrap}><label style={labelStyle}>Passport photograph</label><input type="file" accept="image/jpeg,image/png,image/webp" style={inputStyle} onChange={e => setDocumentFiles(current => ({ ...current, passport: e.target.files?.[0] || null }))}/><small style={{ color: '#718096' }}>{documentFiles.passport?.name || 'JPG, PNG or WebP · max 10 MB'}</small></div>
-              <div style={fieldWrap}><label style={labelStyle}>O’Level document</label><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" style={inputStyle} onChange={e => setDocumentFiles(current => ({ ...current, olevel: e.target.files?.[0] || null }))}/><small style={{ color: '#718096' }}>{documentFiles.olevel?.name || 'Image or PDF · max 10 MB'}</small></div>
-              <div style={fieldWrap}><label style={labelStyle}>Other supporting documents</label><input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" style={inputStyle} onChange={e => setDocumentFiles(current => ({ ...current, other: Array.from(e.target.files || []) }))}/><small style={{ color: '#718096' }}>{documentFiles.other?.length ? `${documentFiles.other.length} file(s) selected` : 'Multiple images or PDFs · max 10 MB each'}</small></div>
+              <div style={fieldWrap}><label style={labelStyle}>Passport photograph</label><input type="file" accept="image/jpeg,image/png,image/webp" style={inputStyle} onChange={e => setStudentDocumentFile('passport', e.target.files)}/><small style={{ color: '#718096' }}>{documentFiles.passport?.name || 'JPG, PNG or WebP · max 10 MB'}</small></div>
+              <div style={fieldWrap}><label style={labelStyle}>O’Level document</label><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" style={inputStyle} onChange={e => setStudentDocumentFile('olevel', e.target.files)}/><small style={{ color: '#718096' }}>{documentFiles.olevel?.name || 'Image or PDF · max 10 MB'}</small></div>
+              <div style={fieldWrap}><label style={labelStyle}>Other supporting documents</label><input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" style={inputStyle} onChange={e => setStudentDocumentFile('other', e.target.files)}/><small style={{ color: '#718096' }}>{documentFiles.other?.length ? `${documentFiles.other.length} file(s) selected` : 'Multiple images or PDFs · max 10 MB each'}</small></div>
             </div>
             <small style={{ color: '#718096' }}>Files upload after the student record is saved. Existing documents are replaced only after the new file is registered successfully.</small>
           </div>
@@ -1518,7 +1641,7 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
           </>}
           <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}>
             <button style={workspaceStyles.button} disabled={saving}><Save size={15}/>{saving ? 'Saving...' : studentMode === 'register' ? 'Register student' : 'Save changes'}</button>
-            <button type="button" style={workspaceStyles.secondary} onClick={() => { setStudentMode('list'); setStudentForm({}); }}>Cancel</button>
+            <button type="button" style={workspaceStyles.secondary} onClick={() => { setStudentMode('list'); setStudentForm({}); setDocumentFiles({ passport: null, olevel: null, other: [] }); clearStudentDraftLocally(studentDraftKey).catch(() => {}); }}>Cancel</button>
           </div>
         </form>
       ) : studentMode === 'view' && selectedStudent ? (
@@ -1611,7 +1734,7 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
       {navItems.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { setPage(item.id); setForm({}); setError(''); setNotice(''); }} style={{ ...workspaceStyles.nav, background: page === item.id ? '#fff' : 'transparent', color: page === item.id ? '#123477' : '#DCE7FF' }}><Icon size={17}/>{item.label}</button>; })}
       <div style={{ marginTop: 'auto', paddingTop: 20, borderTop: '1px solid rgba(255,255,255,.18)' }}>
         <div style={{ fontWeight: 700, fontSize: 13 }}>{college.name}</div><div style={{ color: '#B7C8E8', fontSize: 11, marginTop: 4, overflowWrap: 'anywhere' }}>{email}</div>
-        <button onClick={onSignOut} style={{ ...workspaceStyles.nav, marginTop: 14, background: 'rgba(255,255,255,.1)' }}><LogOut size={16}/> Sign out</button>
+        <button onClick={signOutAndClearStudentDraft} style={{ ...workspaceStyles.nav, marginTop: 14, background: 'rgba(255,255,255,.1)' }}><LogOut size={16}/> Sign out</button>
       </div>
     </aside>
     <main style={workspaceStyles.main}>
@@ -1788,3 +1911,5 @@ export default function App() {
 
   return <AdminHome email={session.user.email} onSignOut={handleSignOut} />;
 }
+
+// test
