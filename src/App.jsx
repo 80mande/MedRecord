@@ -1169,14 +1169,29 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
 
   function setStudentDocumentFile(type, fileList) {
     const files = Array.from(fileList || []);
-    const nextFiles = { ...documentFiles, [type]: type === 'other' ? files : (files[0] || null) };
+    if (!files.length) return;
+
+    const chosen = type === 'other' ? files : files[0];
+    const nextFiles = { ...documentFiles, [type]: chosen };
     setDocumentFiles(nextFiles);
-    // Persist a selected File immediately; the normal draft effect is intentionally debounced.
+    setError('');
+    setNotice(
+      type === 'other'
+        ? `${files.length} supporting document(s) selected. Save changes to upload them.`
+        : `${chosen.name} selected. Save changes to upload it.`
+    );
+
+    // Start the IndexedDB write immediately so Android Chrome can preserve the
+    // selected File even if the browser backgrounds this page after the picker closes.
     saveStudentDraftLocally(studentDraftKey, {
-      page, studentMode, studentForm, selectedStudent, documentFiles: nextFiles,
+      page: 'students', studentMode, studentForm, selectedStudent,
+      documentFiles: nextFiles,
       studentSearch, studentDepartmentFilter, studentStatusFilter, studentOffset,
       updatedAt: Date.now()
-    }).catch(err => console.warn('Could not preserve the selected student document:', err));
+    }).catch(err => {
+      console.warn('Could not preserve the selected student document:', err);
+      setError(`The file was selected, but this device could not save a recovery copy: ${err?.message || 'local storage unavailable'}`);
+    });
   }
 
   function startStudentRegistration() {
@@ -1625,9 +1640,9 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
           <div style={{ borderTop: '1px solid #E5EAF3', marginTop: 16, paddingTop: 16 }}>
             <h4 style={{ margin: '0 0 10px' }}>Student documents (optional)</h4>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 12 }}>
-              <div style={fieldWrap}><label style={labelStyle}>Passport photograph</label><input type="file" accept="image/jpeg,image/png,image/webp" style={inputStyle} onChange={e => setStudentDocumentFile('passport', e.target.files)}/><small style={{ color: '#718096' }}>{documentFiles.passport?.name || 'JPG, PNG or WebP · max 10 MB'}</small></div>
-              <div style={fieldWrap}><label style={labelStyle}>O’Level document</label><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" style={inputStyle} onChange={e => setStudentDocumentFile('olevel', e.target.files)}/><small style={{ color: '#718096' }}>{documentFiles.olevel?.name || 'Image or PDF · max 10 MB'}</small></div>
-              <div style={fieldWrap}><label style={labelStyle}>Other supporting documents</label><input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" style={inputStyle} onChange={e => setStudentDocumentFile('other', e.target.files)}/><small style={{ color: '#718096' }}>{documentFiles.other?.length ? `${documentFiles.other.length} file(s) selected` : 'Multiple images or PDFs · max 10 MB each'}</small></div>
+              <div style={fieldWrap}><label style={labelStyle}>Passport photograph</label><input type="file" accept="image/jpeg,image/png,image/webp" style={inputStyle} onChange={e => { const files = e.currentTarget.files; setStudentDocumentFile('passport', files); e.currentTarget.value = ''; }}/><small style={{ color: '#718096' }}>{documentFiles.passport?.name || 'JPG, PNG or WebP · max 10 MB'}</small></div>
+              <div style={fieldWrap}><label style={labelStyle}>O’Level document</label><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" style={inputStyle} onChange={e => { const files = e.currentTarget.files; setStudentDocumentFile('olevel', files); e.currentTarget.value = ''; }}/><small style={{ color: '#718096' }}>{documentFiles.olevel?.name || 'Image or PDF · max 10 MB'}</small></div>
+              <div style={fieldWrap}><label style={labelStyle}>Other supporting documents</label><input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" style={inputStyle} onChange={e => { const files = e.currentTarget.files; setStudentDocumentFile('other', files); e.currentTarget.value = ''; }}/><small style={{ color: '#718096' }}>{documentFiles.other?.length ? `${documentFiles.other.length} file(s) selected` : 'Multiple images or PDFs · max 10 MB each'}</small></div>
             </div>
             <small style={{ color: '#718096' }}>Files upload after the student record is saved. Existing documents are replaced only after the new file is registered successfully.</small>
           </div>
