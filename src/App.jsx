@@ -1057,6 +1057,18 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
   const [documentBusy, setDocumentBusy] = useState(false);
   const studentPageSize = 25;
   const [studentDraftReady, setStudentDraftReady] = useState(false);
+  const [admissions, setAdmissions] = useState([]);
+  const [admissionTotal, setAdmissionTotal] = useState(0);
+  const [admissionLoading, setAdmissionLoading] = useState(false);
+  const [admissionSearch, setAdmissionSearch] = useState('');
+  const [admissionStatusFilter, setAdmissionStatusFilter] = useState('');
+  const [admissionSessionFilter, setAdmissionSessionFilter] = useState('');
+  const [admissionDepartmentFilter, setAdmissionDepartmentFilter] = useState('');
+  const [admissionOffset, setAdmissionOffset] = useState(0);
+  const [selectedAdmission, setSelectedAdmission] = useState(null);
+  const [admissionReviewNote, setAdmissionReviewNote] = useState('');
+  const [admissionPageMode, setAdmissionPageMode] = useState('list');
+  const admissionPageSize = 25;
   const studentDraftKey = `college:${collegeId}:user:${String(email || '').toLowerCase()}:student-work`;
   async function signOutAndClearStudentDraft() {
     await clearStudentDraftLocally(studentDraftKey).catch(() => {});
@@ -1121,7 +1133,8 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
     { id: 'sessions', label: 'Academic sessions', icon: CalendarDays },
     { id: 'departments', label: 'Departments', icon: Building },
     { id: 'programmes', label: 'Programmes', icon: BookOpen },
-    { id: 'students', label: 'Students', icon: StudentCap }
+    { id: 'students', label: 'Students', icon: StudentCap },
+    { id: 'admissions', label: 'Admissions', icon: UserPlus }
   ];
 
   async function loadWorkspace(showSpinner = true) {
@@ -1162,6 +1175,60 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
   useEffect(() => {
     if (page === 'students') loadStudents(0);
   }, [page, collegeId]);
+
+  async function loadAdmissions(nextOffset = 0) {
+    setAdmissionLoading(true);
+    setError('');
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_list_admissions', {
+      p_college_id: collegeId, p_search: admissionSearch.trim() || null,
+      p_status: admissionStatusFilter || null, p_session_id: admissionSessionFilter || null,
+      p_department_id: admissionDepartmentFilter || null, p_limit: admissionPageSize, p_offset: nextOffset
+    });
+    if (rpcError) setError(rpcError.message);
+    else {
+      setAdmissions(data?.admissions || []);
+      setAdmissionTotal(Number(data?.total || 0));
+      setAdmissionOffset(nextOffset);
+    }
+    setAdmissionLoading(false);
+  }
+
+  useEffect(() => {
+    if (page === 'admissions') loadAdmissions(0);
+  }, [page, collegeId]);
+
+  async function openAdmission(admission) {
+    setAdmissionLoading(true);
+    setError('');
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_get_admission', {
+      p_college_id: collegeId, p_admission_id: admission.id
+    });
+    if (rpcError) setError(rpcError.message);
+    else {
+      setSelectedAdmission(data);
+      setAdmissionReviewNote(data?.review_note || '');
+      setAdmissionPageMode('view');
+    }
+    setAdmissionLoading(false);
+  }
+
+  async function reviewAdmission(decision) {
+    if (!selectedAdmission || !window.confirm(decision === 'approved' ? 'Approve this application?' : 'Reject this application?')) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_review_admission', {
+      p_college_id: collegeId, p_admission_id: selectedAdmission.id,
+      p_decision: decision, p_review_note: admissionReviewNote.trim() || null
+    });
+    if (rpcError) setError(rpcError.message);
+    else {
+      setSelectedAdmission(data);
+      setNotice(`Application ${decision}. Final admission and student creation are separate steps.`);
+      await loadAdmissions(admissionOffset);
+    }
+    setSaving(false);
+  }
 
   function setStudentField(key, value) {
     setStudentForm(current => ({ ...current, [key]: value }));
@@ -1612,6 +1679,64 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
         <button style={workspaceStyles.button} disabled={saving}><Save size={15}/> Save department</button> <button type="button" style={workspaceStyles.secondary} onClick={() => setForm({})}>Cancel</button>
       </form>}
       <div style={workspaceStyles.card}>{table(['Department', 'Code', 'Status', ''], (workspace.departments || []).map(d => <tr key={d.id}><td style={cell}><strong>{d.name}</strong><div style={{ color: '#718096', fontSize: 12 }}>{d.description || ''}</div></td><td style={cell}>{d.code}</td><td style={cell}>{d.is_active ? 'Active' : 'Inactive'}</td><td style={cell}><button style={smallAction} onClick={() => startForm({ ...d })}><Pencil size={13}/> Edit</button></td></tr>), 'No departments have been added yet.')}</div>
+    </>;
+
+    if (page === 'admissions') return <>
+      {heading('Admissions management', 'Review applications submitted to your college.', <button style={workspaceStyles.secondary} onClick={() => { setAdmissionPageMode('list'); setSelectedAdmission(null); loadAdmissions(admissionOffset); }}><RefreshCw size={15}/> Refresh</button>)}
+      {admissionPageMode === 'view' && selectedAdmission ? (
+        <div style={workspaceStyles.card}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div><h3 style={{ margin: 0 }}>{[selectedAdmission.first_name, selectedAdmission.middle_name, selectedAdmission.last_name].filter(Boolean).join(' ')}</h3><div style={{ color: '#1746A2', fontWeight: 800, marginTop: 5 }}>{selectedAdmission.application_number}</div></div>
+            <button type="button" style={workspaceStyles.secondary} onClick={() => setAdmissionPageMode('list')}>Back to applications</button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 14, marginTop: 20 }}>
+            {[
+              ['Status', selectedAdmission.status], ['Email', selectedAdmission.email || '—'], ['Phone', selectedAdmission.phone || '—'],
+              ['Date of birth', selectedAdmission.date_of_birth || '—'], ['Sex', selectedAdmission.sex || '—'], ['Address', selectedAdmission.address || '—'],
+              ['Session', workspace.sessions?.find(x => x.id === selectedAdmission.session_id)?.name || '—'],
+              ['Department', departmentName(selectedAdmission.department_id)],
+              ['Programme', workspace.programmes?.find(x => x.id === selectedAdmission.programme_id)?.name || '—'],
+              ['Submitted', selectedAdmission.submitted_at ? new Date(selectedAdmission.submitted_at).toLocaleString() : '—']
+            ].map(([label, value]) => <div key={label}><div style={{ color: '#718096', fontSize: 12 }}>{label}</div><div style={{ fontWeight: 700, marginTop: 4, textTransform: label === 'Status' ? 'capitalize' : 'none' }}>{value}</div></div>)}
+          </div>
+          <div style={{ marginTop: 18, borderTop: '1px solid #E5EAF3', paddingTop: 16 }}>
+            <h4 style={{ margin: '0 0 8px' }}>O’Level details</h4>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: '#F7F9FC', padding: 12, borderRadius: 8, fontSize: 12 }}>{JSON.stringify(selectedAdmission.olevel_details || {}, null, 2)}</pre>
+            <label style={labelStyle}>Review note</label>
+            <textarea style={{ ...inputStyle, minHeight: 85 }} value={admissionReviewNote} onChange={e => setAdmissionReviewNote(e.target.value)} placeholder="Optional note for this decision" />
+            {['submitted','form_paid','under_review'].includes(selectedAdmission.status) ? <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginTop: 12 }}>
+              <button type="button" style={workspaceStyles.button} disabled={saving} onClick={() => reviewAdmission('approved')}>Approve application</button>
+              <button type="button" style={workspaceStyles.secondary} disabled={saving} onClick={() => reviewAdmission('rejected')}>Reject application</button>
+            </div> : <p style={{ color: '#718096', fontSize: 13 }}>This application has already been reviewed. Only submitted, form-paid or under-review applications can be reviewed.</p>}
+          </div>
+        </div>
+      ) : <>
+        <div style={{ ...workspaceStyles.card, marginBottom: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10 }}>
+            <input style={inputStyle} value={admissionSearch} onChange={e => setAdmissionSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') loadAdmissions(0); }} placeholder="Search applicant or application number"/>
+            <select style={inputStyle} value={admissionStatusFilter} onChange={e => setAdmissionStatusFilter(e.target.value)}><option value="">All statuses</option>{['draft','submitted','form_paid','under_review','approved','rejected','admitted'].map(x => <option key={x} value={x}>{x.replace('_',' ')}</option>)}</select>
+            <select style={inputStyle} value={admissionSessionFilter} onChange={e => setAdmissionSessionFilter(e.target.value)}><option value="">All sessions</option>{(workspace.sessions || []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+            <select style={inputStyle} value={admissionDepartmentFilter} onChange={e => setAdmissionDepartmentFilter(e.target.value)}><option value="">All departments</option>{(workspace.departments || []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+            <button type="button" style={workspaceStyles.button} disabled={admissionLoading} onClick={() => loadAdmissions(0)}><Filter size={15}/> Apply filters</button>
+          </div>
+        </div>
+        <div style={workspaceStyles.card}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}><h3 style={{ margin: 0 }}>Applications</h3><span style={{ color: '#718096', fontSize: 13 }}>{admissionTotal} application{admissionTotal === 1 ? '' : 's'}</span></div>
+          {admissionLoading ? <div style={{ padding: 25, textAlign: 'center', color: '#718096' }}>Loading applications...</div> :
+            table(['Applicant', 'Application number', 'Department', 'Session', 'Status', ''], admissions.map(a => <tr key={a.id}>
+              <td style={cell}><strong>{[a.first_name, a.middle_name, a.last_name].filter(Boolean).join(' ')}</strong><div style={{ color: '#718096', fontSize: 12 }}>{a.email || a.phone}</div></td>
+              <td style={cell}><strong>{a.application_number}</strong></td><td style={cell}>{departmentName(a.department_id)}</td>
+              <td style={cell}>{workspace.sessions?.find(x => x.id === a.session_id)?.name || '—'}</td>
+              <td style={{ ...cell, textTransform: 'capitalize' }}>{a.status?.replace('_',' ')}</td>
+              <td style={cell}><button type="button" style={smallAction} onClick={() => openAdmission(a)}><Eye size={13}/> Review</button></td>
+            </tr>), 'No applications found.')}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, gap: 10 }}>
+            <button type="button" style={smallAction} disabled={admissionOffset === 0 || admissionLoading} onClick={() => loadAdmissions(Math.max(0, admissionOffset-admissionPageSize))}>Previous</button>
+            <span style={{ fontSize: 12, color: '#718096' }}>Showing {admissionTotal ? admissionOffset+1 : 0}–{Math.min(admissionOffset+admissionPageSize,admissionTotal)} of {admissionTotal}</span>
+            <button type="button" style={smallAction} disabled={admissionOffset+admissionPageSize >= admissionTotal || admissionLoading} onClick={() => loadAdmissions(admissionOffset+admissionPageSize)}>Next</button>
+          </div>
+        </div>
+      </>}
     </>;
 
     if (page === 'students') return <>
