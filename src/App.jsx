@@ -3,7 +3,7 @@ import {
   Activity, ArrowRight, Building2, CheckCircle2,
   GraduationCap, LayoutDashboard, LockKeyhole, LogOut, Mail,
   ShieldCheck, Users, WalletCards, Plus, Search, RefreshCw,
-  Pencil, X, Save, Power, Phone, AlertCircle, CalendarDays, BookOpen, Building, Menu, ChevronDown, UserPlus, GraduationCap as StudentCap, Eye, Filter
+  Pencil, X, Save, Power, Phone, AlertCircle, CalendarDays, BookOpen, Building, Menu, ChevronDown, UserPlus, GraduationCap as StudentCap, Eye, Filter, Settings, CreditCard, CheckCircle
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 
@@ -1040,6 +1040,12 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [bankList, setBankList] = useState([]);
+  const [bankLoading, setBankLoading] = useState(false);
+  const [bankCode, setBankCode] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [verifiedAccount, setVerifiedAccount] = useState(null);
+  const [paymentBusy, setPaymentBusy] = useState(false);
   const [form, setForm] = useState({});
   const [editingId, setEditingId] = useState(null);
   const [students, setStudents] = useState([]);
@@ -1134,7 +1140,8 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
     { id: 'departments', label: 'Departments', icon: Building },
     { id: 'programmes', label: 'Programmes', icon: BookOpen },
     { id: 'students', label: 'Students', icon: StudentCap },
-    { id: 'admissions', label: 'Admissions', icon: UserPlus }
+    { id: 'admissions', label: 'Admissions', icon: UserPlus },
+    { id: 'settings', label: 'Settings', icon: Settings }
   ];
 
   async function loadWorkspace(showSpinner = true) {
@@ -1150,6 +1157,64 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
   }
 
   useEffect(() => { loadWorkspace(); }, [collegeId]);
+
+  async function loadNigerianBanks() {
+    setBankLoading(true);
+    setError('');
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke('college-paystack-accounts', {
+        body: { action: 'banks' }
+      });
+      if (fnError) throw new Error(fnError.message || 'Could not retrieve the bank list.');
+      if (!data?.success || !Array.isArray(data.banks)) throw new Error(data?.error || 'The bank list could not be loaded.');
+      setBankList(data.banks.filter(b => b && b.name && b.code).sort((a, b) => a.name.localeCompare(b.name)));
+    } catch (err) {
+      setError(err?.message || 'Could not retrieve Nigerian banks.');
+    } finally {
+      setBankLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (page === 'settings' && bankList.length === 0) loadNigerianBanks();
+  }, [page]);
+
+  async function verifySettlementAccount() {
+    setPaymentBusy(true); setError(''); setNotice(''); setVerifiedAccount(null);
+    try {
+      if (!/^\d{10}$/.test(accountNumber)) throw new Error('Enter a valid 10-digit account number.');
+      if (!bankCode) throw new Error('Select a bank first.');
+      const { data, error: fnError } = await supabase.functions.invoke('college-paystack-accounts', {
+        body: { action: 'resolve_account', account_number: accountNumber, bank_code: bankCode }
+      });
+      if (fnError) throw new Error(fnError.message || 'Account verification failed.');
+      if (!data?.success || !data.account_name) throw new Error(data?.error || 'Paystack could not verify this account.');
+      setVerifiedAccount({ account_name: data.account_name, account_number: data.account_number || accountNumber });
+      setNotice('Bank account verified. Check the account name before registering it.');
+    } catch (err) { setError(err?.message || 'Account verification failed.'); }
+    finally { setPaymentBusy(false); }
+  }
+
+  async function registerSettlementAccount() {
+    if (!verifiedAccount) { setError('Verify the bank account before registering it.'); return; }
+    const confirmed = window.confirm(`Register this settlement account for ${college?.name || 'your college'}?\n\nAccount name: ${verifiedAccount.account_name}\nBank: ${bankList.find(b => String(b.code) === String(bankCode))?.name || 'Selected bank'}\nAccount ending: ${accountNumber.slice(-4)}\n\nMedRecord's configured commission will be applied.`);
+    if (!confirmed) return;
+    setPaymentBusy(true); setError(''); setNotice('');
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke('college-paystack-accounts', {
+        body: {
+          action: 'create_subaccount', college_id: collegeId,
+          account_number: accountNumber, bank_code: bankCode,
+          expected_account_name: verifiedAccount.account_name
+        }
+      });
+      if (fnError) throw new Error(fnError.message || 'Settlement account registration failed.');
+      if (!data?.success) throw new Error(data?.error || 'Settlement account registration failed.');
+      setNotice(`${data.message || 'Settlement account registered.'} Status: ${data.status || 'pending'}. Account ending: ${data.account_number_last4 || accountNumber.slice(-4)}.`);
+      setVerifiedAccount(null); setAccountNumber(''); setBankCode('');
+    } catch (err) { setError(err?.message || 'Settlement account registration failed.'); }
+    finally { setPaymentBusy(false); }
+  }
 
   async function loadStudents(nextOffset = studentOffset) {
     setStudentLoading(true);
@@ -1851,6 +1916,43 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
           </div>
         </div>
       </>}
+    </>;
+
+    if (page === 'settings') return <>
+      {heading('College settings', 'Configure the bank account used for college settlements.')}
+      <section style={{ ...workspaceStyles.card, marginBottom: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}><CreditCard color="#1746A2" size={22}/><h3 style={{ margin: 0 }}>Payment account</h3></div>
+        <p style={{ color: '#718096', fontSize: 13, lineHeight: 1.6, marginTop: 5 }}>Register your college’s Nigerian bank account for Paystack settlements. Your account number is sent securely for verification and is not saved in this page’s local form state after successful registration.</p>
+        <div style={fieldWrap}>
+          <label style={labelStyle}>Bank</label>
+          <select style={inputStyle} value={bankCode} onChange={e => { setBankCode(e.target.value); setVerifiedAccount(null); }} disabled={bankLoading || paymentBusy}>
+            <option value="">{bankLoading ? 'Loading Nigerian banks…' : 'Select your bank'}</option>
+            {bankList.map((bank, i) => <option key={`${bank.code}-${i}`} value={String(bank.code)}>{bank.name}</option>)}
+          </select>
+          {bankLoading && <span style={{ color: '#718096', fontSize: 12 }}>Retrieving bank list…</span>}
+          {!bankLoading && bankList.length === 0 && <button type="button" style={{ ...workspaceStyles.secondary, alignSelf: 'start' }} onClick={loadNigerianBanks}>Retry bank list</button>}
+        </div>
+        <div style={fieldWrap}>
+          <label style={labelStyle}>10-digit bank account number</label>
+          <input style={inputStyle} inputMode="numeric" autoComplete="off" maxLength={10} value={accountNumber} disabled={paymentBusy} placeholder="Enter account number" onChange={e => { setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 10)); setVerifiedAccount(null); }}/>
+        </div>
+        <button type="button" style={workspaceStyles.button} disabled={paymentBusy || bankLoading || !bankCode || accountNumber.length !== 10} onClick={verifySettlementAccount}>{paymentBusy ? 'Please wait…' : 'Verify bank account'}</button>
+        {verifiedAccount && <div style={{ marginTop: 18, padding: 15, borderRadius: 10, border: '1px solid #B8E4CD', background: '#F0FBF5' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#176B45', fontWeight: 800 }}><CheckCircle size={18}/> Account verified</div>
+          <div style={{ marginTop: 10, fontSize: 13, color: '#344563' }}>Account name</div><div style={{ fontWeight: 800, marginTop: 3 }}>{verifiedAccount.account_name}</div>
+          <div style={{ marginTop: 8, fontSize: 13, color: '#344563' }}>Account number ending</div><div style={{ fontWeight: 700 }}>•••• {accountNumber.slice(-4)}</div>
+          <button type="button" style={{ ...workspaceStyles.button, marginTop: 14 }} disabled={paymentBusy} onClick={registerSettlementAccount}>{paymentBusy ? 'Registering…' : 'Confirm and register settlement account'}</button>
+        </div>}
+      </section>
+      <section style={workspaceStyles.card}>
+        <h3 style={{ marginTop: 0 }}>Important</h3>
+        <ul style={{ color: '#5D6B82', fontSize: 13, lineHeight: 1.8, paddingLeft: 20, marginBottom: 0 }}>
+          <li>Use an account belonging to the college or its authorised institution.</li>
+          <li>Confirm that the verified account name is correct before registration.</li>
+          <li>MedRecord’s current platform commission setting is applied automatically.</li>
+          <li>If registration reports that it is already in progress or pending, contact platform support before trying again. Do not repeatedly submit the request.</li>
+        </ul>
+      </section>
     </>;
 
     return <>
