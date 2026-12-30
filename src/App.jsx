@@ -1197,18 +1197,40 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
 
   async function registerSettlementAccount() {
     if (!verifiedAccount) { setError('Verify the bank account before registering it.'); return; }
+    if (!collegeId) { setError('The college could not be identified. Refresh the page and sign in again.'); return; }
     const confirmed = window.confirm(`Register this settlement account for ${college?.name || 'your college'}?\n\nAccount name: ${verifiedAccount.account_name}\nBank: ${bankList.find(b => String(b.code) === String(bankCode))?.name || 'Selected bank'}\nAccount ending: ${accountNumber.slice(-4)}\n\nMedRecord's configured commission will be applied.`);
     if (!confirmed) return;
     setPaymentBusy(true); setError(''); setNotice('');
     try {
+      // Explicitly attach the current signed-in user's access token.
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      if (sessionError || !accessToken) {
+        throw new Error('Your sign-in session could not be confirmed. Please sign out, sign in again, and retry.');
+      }
+
       const { data, error: fnError } = await supabase.functions.invoke('college-paystack-accounts', {
+        headers: { Authorization: `Bearer ${accessToken}` },
         body: {
-          action: 'create_subaccount', college_id: collegeId,
-          account_number: accountNumber, bank_code: bankCode,
+          action: 'create_subaccount',
+          college_id: collegeId,
+          account_number: accountNumber,
+          bank_code: String(bankCode),
           expected_account_name: verifiedAccount.account_name
         }
       });
-      if (fnError) throw new Error(fnError.message || 'Settlement account registration failed.');
+
+      if (fnError) {
+        let serverMessage = '';
+        try {
+          const response = fnError.context;
+          if (response && typeof response.clone === 'function') {
+            const payload = await response.clone().json();
+            serverMessage = payload?.error || payload?.message || '';
+          }
+        } catch (_) {}
+        throw new Error(serverMessage || fnError.message || 'Settlement account registration failed.');
+      }
       if (!data?.success) throw new Error(data?.error || 'Settlement account registration failed.');
       setNotice(`${data.message || 'Settlement account registered.'} Status: ${data.status || 'pending'}. Account ending: ${data.account_number_last4 || accountNumber.slice(-4)}.`);
       setVerifiedAccount(null); setAccountNumber(''); setBankCode('');
