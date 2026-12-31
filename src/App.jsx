@@ -1033,6 +1033,190 @@ const workspaceStyles = {
   secondary: { border: '1px solid #D9E1EE', borderRadius: 9, padding: '10px 14px', background: '#fff', color: '#263957', fontWeight: 650, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 7 }
 };
 
+
+function FinancePage({ collegeId, sessions, currentSession }) {
+  const [tab, setTab] = useState('invoices');
+  const [invoices, setInvoices] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [invoiceTotal, setInvoiceTotal] = useState(0);
+  const [paymentTotal, setPaymentTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [studentSearch, setStudentSearch] = useState('');
+  const [showCreate, setShowCreate] = useState(false);
+  const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [invoiceForm, setInvoiceForm] = useState({
+    student_id: '', session_id: currentSession?.id || '', description: '',
+    due_date: '', invoice_purpose: 'other', item_description: 'Test payment',
+    quantity: '1', unit_amount: '100'
+  });
+
+  const card = { background: '#fff', border: '1px solid #E4EAF2', borderRadius: 13, padding: 16, boxShadow: '0 2px 8px rgba(20,45,85,.03)' };
+  const field = { width: '100%', boxSizing: 'border-box', border: '1px solid #D9E1EE', borderRadius: 9, padding: '11px 12px', background: '#fff', color: '#263957', fontSize: 13 };
+  const label = { display: 'block', fontSize: 12, fontWeight: 750, color: '#344563', marginBottom: 6 };
+  const primary = { border: 0, borderRadius: 9, padding: '10px 14px', background: '#1746A2', color: '#fff', fontWeight: 750, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 7 };
+  const secondary = { border: '1px solid #D9E1EE', borderRadius: 9, padding: '10px 14px', background: '#fff', color: '#263957', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 7 };
+  const money = value => `₦${Number(value || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const date = value => value ? new Date(value).toLocaleDateString('en-NG') : '—';
+
+  async function loadInvoices() {
+    setLoading(true); setError('');
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_list_invoices', {
+      p_college_id: collegeId, p_search: search.trim() || null,
+      p_status: null, p_limit: 50, p_offset: 0
+    });
+    if (rpcError) setError(rpcError.message);
+    else { setInvoices(data?.invoices || []); setInvoiceTotal(Number(data?.total || 0)); }
+    setLoading(false);
+  }
+
+  async function loadPayments() {
+    setLoading(true); setError('');
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_list_payments', {
+      p_college_id: collegeId, p_search: search.trim() || null,
+      p_status: null, p_limit: 50, p_offset: 0
+    });
+    if (rpcError) setError(rpcError.message);
+    else { setPayments(data?.payments || []); setPaymentTotal(Number(data?.total || 0)); }
+    setLoading(false);
+  }
+
+  async function loadStudents(term = '') {
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_list_students', {
+      p_college_id: collegeId, p_search: term.trim() || null,
+      p_department_id: null, p_status: 'active', p_limit: 50, p_offset: 0
+    });
+    if (rpcError) setError(rpcError.message);
+    else setStudents(data?.students || []);
+  }
+
+  useEffect(() => { loadInvoices(); loadPayments(); loadStudents(); }, [collegeId]);
+  useEffect(() => {
+    if (tab === 'invoices') loadInvoices();
+    if (tab === 'payments') loadPayments();
+  }, [tab]);
+  useEffect(() => { if (showCreate) loadStudents(studentSearch); }, [studentSearch, showCreate]);
+  useEffect(() => {
+    if (currentSession?.id) setInvoiceForm(f => ({ ...f, session_id: f.session_id || currentSession.id }));
+  }, [currentSession?.id]);
+
+  async function createInvoice(event) {
+    event.preventDefault(); setSaving(true); setError(''); setNotice('');
+    try {
+      if (!invoiceForm.student_id) throw new Error('Select a student.');
+      if (!invoiceForm.item_description.trim()) throw new Error('Enter an invoice item description.');
+      const amount = Number(invoiceForm.unit_amount);
+      const quantity = Number(invoiceForm.quantity);
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero.');
+      if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Quantity must be a whole number of at least 1.');
+      const { data, error: rpcError } = await supabase.rpc('edurecord_create_invoice', {
+        p_college_id: collegeId,
+        p_student_id: invoiceForm.student_id,
+        p_admission_id: null,
+        p_session_id: invoiceForm.session_id || null,
+        p_description: invoiceForm.description.trim() || invoiceForm.item_description.trim(),
+        p_due_date: invoiceForm.due_date || null,
+        p_invoice_purpose: invoiceForm.invoice_purpose,
+        p_items: [{ fee_structure_id: null, description: invoiceForm.item_description.trim(), quantity, unit_amount: amount }]
+      });
+      if (rpcError) throw new Error(rpcError.message);
+      setNotice(`Invoice created successfully. Invoice ID: ${data}`);
+      setShowCreate(false);
+      setInvoiceForm({ student_id: '', session_id: currentSession?.id || '', description: '', due_date: '', invoice_purpose: 'other', item_description: 'Test payment', quantity: '1', unit_amount: '100' });
+      await loadInvoices();
+      setTab('invoices');
+    } catch (err) { setError(err?.message || 'The invoice could not be created.'); }
+    finally { setSaving(false); }
+  }
+
+  async function viewInvoice(invoice) {
+    setLoading(true); setError(''); setSelectedInvoice(null);
+    const { data, error: rpcError } = await supabase.rpc('medrecord_college_admin_get_invoice', {
+      p_college_id: collegeId, p_invoice_id: invoice.id
+    });
+    if (rpcError) setError(rpcError.message); else setSelectedInvoice(data);
+    setLoading(false);
+  }
+
+  async function startPaystack(invoice) {
+    if (Number(invoice.balance ?? (Number(invoice.total_amount) - Number(invoice.amount_paid))) <= 0) {
+      setError('This invoice has no outstanding balance.'); return;
+    }
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke('paystack-payments', {
+        body: { action: 'initialize', college_id: collegeId, invoice_id: invoice.id }
+      });
+      if (fnError) throw new Error(data?.message || fnError.message || 'Could not initialize Paystack payment.');
+      if (!data?.success || !data?.authorization_url) throw new Error(data?.message || 'Paystack did not return a payment link.');
+      window.location.assign(data.authorization_url);
+    } catch (err) { setError(err?.message || 'Payment could not be initialized.'); setSaving(false); }
+  }
+
+  async function verifyPayment(payment) {
+    if (!payment.paystack_reference) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke('paystack-payments', {
+        body: { action: 'verify', reference: payment.paystack_reference }
+      });
+      if (fnError) throw new Error(data?.message || fnError.message || 'Payment verification failed.');
+      setNotice(data?.receipt_number ? `Payment verified. Receipt: ${data.receipt_number}` : 'Payment verification completed.');
+      await loadPayments(); await loadInvoices();
+    } catch (err) { setError(err?.message || 'Payment verification failed.'); }
+    finally { setSaving(false); }
+  }
+
+  const statusStyle = status => ({ display: 'inline-block', padding: '4px 8px', borderRadius: 20, fontSize: 11, fontWeight: 800, background: status === 'paid' || status === 'successful' ? '#E7F7EF' : status === 'part_paid' || status === 'pending' ? '#FFF5DB' : status === 'cancelled' || status === 'failed' || status === 'rejected' ? '#FDECEC' : '#EEF2F7', color: status === 'paid' || status === 'successful' ? '#16794B' : status === 'part_paid' || status === 'pending' ? '#946200' : status === 'cancelled' || status === 'failed' || status === 'rejected' ? '#B42318' : '#52627A' });
+
+  return <div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+      <div><div style={{ fontSize: 22, fontWeight: 850, color: '#172B4D' }}>Finance</div><div style={{ fontSize: 13, color: '#718096', marginTop: 4 }}>Manage student invoices, payments and receipts.</div></div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button style={secondary} onClick={() => { loadInvoices(); loadPayments(); }} disabled={loading}><RefreshCw size={15}/> Refresh</button>
+        <button style={primary} onClick={() => { setShowCreate(v => !v); setSelectedInvoice(null); setError(''); }}><Plus size={15}/> Create invoice</button>
+      </div>
+    </div>
+    {error && <div style={{ ...card, borderColor: '#F2B8B5', color: '#B42318', marginBottom: 12 }}>{error}</div>}
+    {notice && <div style={{ ...card, borderColor: '#A9DEC3', color: '#16794B', marginBottom: 12 }}>{notice}</div>}
+    {showCreate && <form onSubmit={createInvoice} style={{ ...card, marginBottom: 16 }}>
+      <h3 style={{ margin: '0 0 14px', color: '#172B4D' }}>Create student invoice</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 12 }}>
+        <div><label style={label}>Find active student</label><input style={field} placeholder="Search name or matric number" value={studentSearch} onChange={e => setStudentSearch(e.target.value)}/><select style={{ ...field, marginTop: 7 }} value={invoiceForm.student_id} onChange={e => setInvoiceForm(f => ({ ...f, student_id: e.target.value }))} required><option value="">Select student</option>{students.map(st => <option key={st.id} value={st.id}>{[st.first_name, st.middle_name, st.last_name].filter(Boolean).join(' ')} · {st.matric_number}</option>)}</select></div>
+        <div><label style={label}>Academic session</label><select style={field} value={invoiceForm.session_id} onChange={e => setInvoiceForm(f => ({ ...f, session_id: e.target.value }))}><option value="">No session</option>{sessions.map(ss => <option key={ss.id} value={ss.id}>{ss.name}{ss.is_current ? ' (Current)' : ''}</option>)}</select></div>
+        <div><label style={label}>Invoice purpose</label><select style={field} value={invoiceForm.invoice_purpose} onChange={e => setInvoiceForm(f => ({ ...f, invoice_purpose: e.target.value }))}>{[['admission_form','Admission form'],['acceptance_fee','Acceptance fee'],['registration_fee','Registration fee'],['tuition','Tuition'],['departmental_fee','Departmental fee'],['course_fee','Course fee'],['examination_fee','Examination fee'],['accommodation_fee','Accommodation fee'],['other','Other']].map(([v,t]) => <option key={v} value={v}>{t}</option>)}</select></div>
+        <div><label style={label}>Due date (optional)</label><input type="date" style={field} value={invoiceForm.due_date} onChange={e => setInvoiceForm(f => ({ ...f, due_date: e.target.value }))}/></div>
+        <div><label style={label}>Invoice description (optional)</label><input style={field} value={invoiceForm.description} onChange={e => setInvoiceForm(f => ({ ...f, description: e.target.value }))} placeholder="e.g. 2026/2027 test invoice"/></div>
+        <div><label style={label}>Item description</label><input style={field} value={invoiceForm.item_description} onChange={e => setInvoiceForm(f => ({ ...f, item_description: e.target.value }))} required/></div>
+        <div><label style={label}>Quantity</label><input type="number" min="1" step="1" style={field} value={invoiceForm.quantity} onChange={e => setInvoiceForm(f => ({ ...f, quantity: e.target.value }))} required/></div>
+        <div><label style={label}>Unit amount (NGN)</label><input type="number" min="0.01" step="0.01" style={field} value={invoiceForm.unit_amount} onChange={e => setInvoiceForm(f => ({ ...f, unit_amount: e.target.value }))} required/></div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}><button type="button" style={secondary} onClick={() => setShowCreate(false)}>Cancel</button><button type="submit" style={primary} disabled={saving}>{saving ? 'Creating…' : 'Create invoice'}</button></div>
+      <p style={{ fontSize: 11, color: '#718096', margin: '12px 0 0' }}>Invoices are created through MedRecord's existing secure invoice function. The fee structure link is left empty when issuing a one-off invoice.</p>
+    </form>}
+    <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+      <button style={tab === 'invoices' ? primary : secondary} onClick={() => { setTab('invoices'); setSelectedInvoice(null); }}>Invoices ({invoiceTotal})</button>
+      <button style={tab === 'payments' ? primary : secondary} onClick={() => { setTab('payments'); setSelectedInvoice(null); }}>Payments ({paymentTotal})</button>
+    </div>
+    {selectedInvoice ? <section style={card}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}><div><h3 style={{ margin: 0, color: '#172B4D' }}>Invoice {selectedInvoice.invoice?.invoice_number || ''}</h3><p style={{ margin: '5px 0 0', color: '#718096', fontSize: 12 }}>{selectedInvoice.invoice?.student_name || ''} · {selectedInvoice.invoice?.matric_number || ''}</p></div><button style={secondary} onClick={() => setSelectedInvoice(null)}>Back to invoices</button></div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 10, margin: '16px 0' }}>{[['Total',money(selectedInvoice.invoice?.total_amount)],['Paid',money(selectedInvoice.invoice?.amount_paid)],['Balance',money(selectedInvoice.invoice?.balance ?? (Number(selectedInvoice.invoice?.total_amount)-Number(selectedInvoice.invoice?.amount_paid)))],['Status',selectedInvoice.invoice?.status]].map(([k,v]) => <div key={k} style={{ background: '#F7F9FC', borderRadius: 9, padding: 12 }}><div style={{ fontSize: 11, color: '#718096' }}>{k}</div><strong style={{ display: 'block', marginTop: 5 }}>{v}</strong></div>)}</div>
+      <h4>Invoice items</h4><div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}><thead><tr>{['Description','Quantity','Unit amount','Total'].map(h => <th key={h} style={{ textAlign: 'left', padding: 9, borderBottom: '1px solid #E4EAF2' }}>{h}</th>)}</tr></thead><tbody>{(selectedInvoice.items || []).map(it => <tr key={it.id}><td style={{ padding: 9, borderBottom: '1px solid #EEF2F7' }}>{it.description}</td><td style={{ padding: 9 }}>{it.quantity}</td><td style={{ padding: 9 }}>{money(it.unit_amount)}</td><td style={{ padding: 9 }}>{money(it.total_amount ?? Number(it.quantity)*Number(it.unit_amount))}</td></tr>)}</tbody></table></div>
+      {selectedInvoice.invoice?.status !== 'paid' && selectedInvoice.invoice?.status !== 'cancelled' && <button style={{ ...primary, marginTop: 14 }} onClick={() => startPaystack(selectedInvoice.invoice)} disabled={saving}><CreditCard size={15}/>{saving ? 'Preparing payment…' : 'Pay outstanding balance with Paystack'}</button>}
+    </section> : tab === 'invoices' ? <section style={card}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}><input style={field} value={search} onChange={e => setSearch(e.target.value)} placeholder="Search invoice, student or matric number"/><button style={secondary} onClick={loadInvoices}><Search size={15}/> Search</button></div>
+      {loading ? <p>Loading invoices…</p> : invoices.length === 0 ? <p style={{ color: '#718096', fontSize: 13 }}>No invoices found. Create an invoice to get started.</p> : <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', minWidth: 680, borderCollapse: 'collapse', fontSize: 12 }}><thead><tr>{['Invoice','Student','Date','Total','Paid','Balance','Status',''].map(h => <th key={h} style={{ textAlign: 'left', padding: 9, borderBottom: '1px solid #E4EAF2' }}>{h}</th>)}</tr></thead><tbody>{invoices.map(inv => <tr key={inv.id}><td style={{ padding: 9, borderBottom: '1px solid #EEF2F7', fontWeight: 750 }}>{inv.invoice_number}</td><td style={{ padding: 9, borderBottom: '1px solid #EEF2F7' }}>{inv.student_name || 'Applicant'}<div style={{ color: '#718096' }}>{inv.matric_number || ''}</div></td><td style={{ padding: 9 }}>{date(inv.created_at)}</td><td style={{ padding: 9 }}>{money(inv.total_amount)}</td><td style={{ padding: 9 }}>{money(inv.amount_paid)}</td><td style={{ padding: 9 }}>{money(inv.balance ?? (Number(inv.total_amount)-Number(inv.amount_paid)))}</td><td style={{ padding: 9 }}><span style={statusStyle(inv.status)}>{inv.status}</span></td><td style={{ padding: 9 }}><button style={secondary} onClick={() => viewInvoice(inv)}>View</button></td></tr>)}</tbody></table></div>}
+    </section> : <section style={card}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}><input style={field} value={search} onChange={e => setSearch(e.target.value)} placeholder="Search payment, invoice or student"/><button style={secondary} onClick={loadPayments}><Search size={15}/> Search</button></div>
+      {loading ? <p>Loading payments…</p> : payments.length === 0 ? <p style={{ color: '#718096', fontSize: 13 }}>No payment records found.</p> : <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', minWidth: 650, borderCollapse: 'collapse', fontSize: 12 }}><thead><tr>{['Date','Student','Invoice','Amount','Method','Status','Receipt',''].map(h => <th key={h} style={{ textAlign: 'left', padding: 9, borderBottom: '1px solid #E4EAF2' }}>{h}</th>)}</tr></thead><tbody>{payments.map(pay => <tr key={pay.id}><td style={{ padding: 9 }}>{date(pay.transaction_date || pay.created_at)}</td><td style={{ padding: 9 }}>{pay.student_name || '—'}<div style={{ color: '#718096' }}>{pay.matric_number || ''}</div></td><td style={{ padding: 9 }}>{pay.invoice_number || '—'}</td><td style={{ padding: 9 }}>{money(pay.amount)}</td><td style={{ padding: 9 }}>{pay.method}</td><td style={{ padding: 9 }}><span style={statusStyle(pay.status)}>{pay.status}</span></td><td style={{ padding: 9 }}>{pay.receipt_number || '—'}</td><td style={{ padding: 9 }}>{pay.method === 'paystack' && pay.status === 'pending' && <button style={secondary} onClick={() => verifyPayment(pay)} disabled={saving}>Verify</button>}</td></tr>)}</tbody></table></div>}
+    </section>}
+  </div>;
+}
+
 function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
   const [workspace, setWorkspace] = useState(null);
   const [page, setPage] = useState('overview');
@@ -1141,6 +1325,7 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
     { id: 'programmes', label: 'Programmes', icon: BookOpen },
     { id: 'students', label: 'Students', icon: StudentCap },
     { id: 'admissions', label: 'Admissions', icon: UserPlus },
+    { id: 'finance', label: 'Finance', icon: WalletCards },
     { id: 'settings', label: 'Settings', icon: Settings }
   ];
 
@@ -1939,6 +2124,8 @@ function CollegeAdminWorkspace({ collegeId, email, onSignOut }) {
         </div>
       </>}
     </>;
+
+    if (page === 'finance') return <FinancePage collegeId={collegeId} sessions={workspace.sessions || []} currentSession={currentSession} />;
 
     if (page === 'settings') return <>
       {heading('College settings', 'Configure the bank account used for college settlements.')}
